@@ -39,6 +39,7 @@ import {
   WELCOME_TEXT,
   type BuyerBot,
 } from './services/buyer-bot';
+import { courierAppliedText, handleCourierUpdate, type CourierBot } from './services/couriers';
 import { placeCustomOrder } from './services/custom-orders';
 import { evaluatePromo, promoLinesFor } from './services/promo-codes';
 import { getSettings } from './services/settings';
@@ -52,6 +53,8 @@ export interface AppOptions {
   admin?: AdminAuth | null;
   /** The Telegram bot that tells buyers about their orders. Without it they get no link to it. */
   buyerBot?: BuyerBot | null;
+  /** The delivery bot, where couriers apply. Without it there is no way to become one. */
+  courierBot?: CourierBot | null;
   /** Folder for uploaded product photos, served at /uploads. */
   uploadsDir: string;
   /**
@@ -68,6 +71,7 @@ export interface AppOptions {
 export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
   const { db, notifier } = options;
   const buyerBot = options.buyerBot ?? null;
+  const courierBot = options.courierBot ?? null;
   const limits = options.rateLimit ?? true;
 
   const app = Fastify({
@@ -132,6 +136,7 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
     origin: options.corsOrigin,
     uploadsDir: options.uploadsDir,
     buyerBot,
+    courierBot,
     // SPEC §7: login rate limit.
     loginLimit: limit(5, '15 minutes'),
   });
@@ -291,6 +296,31 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
       else void buyerBot.send(chatId, customLinkedText(linked.order, settings), button);
     } else {
       void buyerBot.send(chatId, WELCOME_TEXT, button);
+    }
+    // Always 200: anything else makes Telegram send the same update again and again.
+    return { ok: true };
+  });
+
+  // The delivery bot's own webhook: a courier's answers to the application, one message at a time.
+  app.post('/api/telegram/courier-webhook', { config: limit(600, '1 minute') }, async (request, reply) => {
+    if (!courierBot) {
+      reply.code(404);
+      return { ok: false, error: 'not_found' };
+    }
+    const given = Buffer.from(String(request.headers['x-telegram-bot-api-secret-token'] ?? ''));
+    const expected = Buffer.from(courierBot.webhookSecret);
+    if (given.length !== expected.length || !timingSafeEqual(given, expected)) {
+      reply.code(403);
+      return { ok: false, error: 'forbidden' };
+    }
+    try {
+      await handleCourierUpdate(db, courierBot, request.body, (courier) => {
+        // The owner hears about it in the shop's own bot, where his orders already come.
+        const keyboard = buyerBot?.adminUrl ? [[{ text: 'Открыть в админке', url: `${buyerBot.adminUrl}/couriers` }]] : undefined;
+        for (const chatId of buyerBot?.adminChatIds ?? []) void buyerBot?.send(chatId, courierAppliedText(courier), keyboard);
+      });
+    } catch (error) {
+      request.log.error(error);
     }
     // Always 200: anything else makes Telegram send the same update again and again.
     return { ok: true };

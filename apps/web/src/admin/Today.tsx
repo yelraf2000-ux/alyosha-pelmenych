@@ -31,6 +31,13 @@ export function TodayPage() {
                 <span className="adm-stat__label">Новые заявки «Свой рецепт»</span>
               </Link>
             )}
+            {/* Couriers who applied in the delivery bot and wait for a yes or a no. */}
+            {data.pendingCouriers > 0 && (
+              <Link to="/admin/couriers" className="adm-stat adm-stat--hot adm-stat--wide">
+                <span className="adm-stat__value">{data.pendingCouriers}</span>
+                <span className="adm-stat__label">Курьеры ждут подтверждения</span>
+              </Link>
+            )}
           </div>
 
           <section className="adm-card">

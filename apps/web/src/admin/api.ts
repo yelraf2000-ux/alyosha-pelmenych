@@ -3,6 +3,8 @@
 
 import type {
   AdminCategory,
+  AdminCourier,
+  CourierPatch,
   AdminNewsPost,
   AdminCustomOrder,
   AdminOrder,
@@ -167,6 +169,14 @@ export const adminApi = {
   /** null takes the price away again. */
   setCustomOrderPrice: (id: number, priceAmd: number | null) =>
     request<AdminCustomOrder>('PUT', `/custom-orders/${id}/price`, { priceAmd }),
+
+  couriers: () => request<AdminCourier[]>('GET', '/couriers'),
+  /** A change of status is told to the courier by the delivery bot; nothing else is. */
+  updateCourier: (id: number, patch: CourierPatch) => request<AdminCourier>('PATCH', `/couriers/${id}`, patch),
+  /** For good, the selfie with it. */
+  deleteCourier: (id: number) => request<{ ok: true }>('DELETE', `/couriers/${id}`),
+  /** Served only to the signed-in owner. */
+  courierSelfieUrl: (id: number) => `${BASE}/couriers/${id}/selfie`,
 
   expenses: () => request<Expense[]>('GET', '/expenses'),
   createExpense: (input: ExpenseInput) => request<Expense>('POST', '/expenses', input),

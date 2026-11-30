@@ -1,5 +1,6 @@
 import { createHmac } from 'node:crypto';
 import type { BuyerBot, Keyboard } from './services/buyer-bot';
+import type { CourierBot } from './services/couriers';
 
 type Log = { info: (msg: string) => void; warn: (msg: string) => void; error: (obj: unknown, msg: string) => void };
 
@@ -14,6 +15,9 @@ function replyMarkup(keyboard: Keyboard | undefined) {
     },
   };
 }
+
+/** A photo from a phone, as Telegram resends it, is well under this. */
+const MAX_DOWNLOAD_BYTES = 10 * 1024 * 1024;
 
 /** The few calls of the Telegram Bot API the shop needs. Nothing here ever throws: a failure is logged. */
 export function telegramApi(token: string, log: () => Log) {
@@ -59,6 +63,35 @@ export function telegramApi(token: string, log: () => Log) {
     async answer(callbackId: string, text: string, alert = false): Promise<void> {
       await call('answerCallbackQuery', { callback_query_id: callbackId, text, show_alert: alert });
     },
+    /**
+     * A message with Telegram's own keyboard under the input field: one button that shares the
+     * account's phone number. `button: null` takes that keyboard away.
+     */
+    async sendContactRequest(chatId: number, text: string, button: string | null): Promise<void> {
+      await call('sendMessage', {
+        chat_id: chatId,
+        text,
+        parse_mode: 'HTML',
+        disable_web_page_preview: true,
+        reply_markup: button
+          ? { keyboard: [[{ text: button, request_contact: true }]], resize_keyboard: true, one_time_keyboard: true }
+          : { remove_keyboard: true },
+      });
+    },
+    /** A file somebody sent to the bot (a courier's selfie); null when Telegram does not hand it over. */
+    async download(fileId: string): Promise<Buffer | null> {
+      const file = await call<{ file_path?: string; file_size?: number }>('getFile', { file_id: fileId });
+      if (!file?.file_path || (file.file_size ?? 0) > MAX_DOWNLOAD_BYTES) return null;
+      try {
+        const response = await fetch(`https://api.telegram.org/file/bot${token}/${file.file_path}`, { signal: AbortSignal.timeout(20_000) });
+        if (!response.ok) return null;
+        const bytes = Buffer.from(await response.arrayBuffer());
+        return bytes.length <= MAX_DOWNLOAD_BYTES ? bytes : null;
+      } catch (error) {
+        log().error(error, 'Telegram file download failed');
+        return null;
+      }
+    },
     /** The bot's own username, or null if the token does not work. */
     async username(): Promise<string | null> {
       return (await call<{ username?: string }>('getMe', {}))?.username ?? null;
@@ -98,6 +131,40 @@ export function adminChatIdsFromEnv(env: Record<string, string | undefined> = pr
     .filter((name) => name.startsWith('TELEGRAM_CHAT_ID'))
     .sort();
   return [...new Set(names.flatMap((name) => parseChatIds(env[name])))];
+}
+
+function publicHttps(publicBaseUrl: string): URL | null {
+  const url = new URL(publicBaseUrl);
+  return url.protocol === 'https:' && !['localhost', '127.0.0.1', '[::1]'].includes(url.hostname) ? url : null;
+}
+
+/**
+ * Connects the delivery bot (COURIER_BOT_TOKEN), where couriers apply and take orders. Like the
+ * shop's own bot it needs a public https address; without one the function returns null and
+ * the shop simply has no couriers.
+ */
+export async function connectCourierBot(api: TelegramApi, token: string, publicBaseUrl: string, log: () => Log): Promise<CourierBot | null> {
+  const username = await api.username();
+  if (!username) {
+    log().warn('The delivery bot did not answer: couriers cannot apply.');
+    return null;
+  }
+  const url = publicHttps(publicBaseUrl);
+  if (!url) {
+    log().warn(`PUBLIC_BASE_URL (${publicBaseUrl}) is not a public https address: Telegram cannot call the delivery bot here.`);
+    return null;
+  }
+  const secret = webhookSecret(token);
+  if (!(await api.setWebhook(new URL('/api/telegram/courier-webhook', url).href, secret))) return null;
+  log().info(`Delivery bot @${username} is connected: couriers can apply in it.`);
+  return {
+    username,
+    webhookSecret: secret,
+    send: api.send,
+    sendContactRequest: api.sendContactRequest,
+    answer: api.answer,
+    download: api.download,
+  };
 }
 
 /**

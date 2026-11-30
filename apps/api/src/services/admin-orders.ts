@@ -343,7 +343,7 @@ export async function deleteOrder(db: Db, id: number): Promise<boolean> {
 }
 
 /** SPEC §7 "today view": how many orders are waiting and how much of each product they need. */
-export async function getToday(db: Db): Promise<Omit<TodayView, 'newCustomOrders'>> {
+export async function getToday(db: Db): Promise<Omit<TodayView, 'newCustomOrders' | 'pendingCouriers'>> {
   const active: OrderStatus[] = ['new', 'confirmed'];
 
   const byStatus = await db

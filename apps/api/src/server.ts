@@ -6,7 +6,7 @@ import { createDb } from './db/client';
 import { loadEnv } from './env';
 import { consoleNotifier, telegramNotifier } from './notify';
 import { applyStoredPassword } from './services/admin-password';
-import { adminChatIdsFromEnv, connectBot, telegramApi } from './telegram';
+import { adminChatIdsFromEnv, connectBot, connectCourierBot, telegramApi } from './telegram';
 
 const env = loadEnv();
 const production = env.NODE_ENV === 'production';
@@ -56,10 +56,19 @@ const buyerBot =
     ? await connectBot(telegram, env.TELEGRAM_BOT_TOKEN, env.PUBLIC_BASE_URL, adminChatIds, () => botLog)
     : null;
 
+// The delivery bot is a bot of its own: with the shop's token it would take over the shop's webhook.
+if (env.COURIER_BOT_TOKEN && env.COURIER_BOT_TOKEN === env.TELEGRAM_BOT_TOKEN) {
+  throw new Error('COURIER_BOT_TOKEN must be a different bot from TELEGRAM_BOT_TOKEN. Create a second one in @BotFather.');
+}
+const courierBot = env.COURIER_BOT_TOKEN
+  ? await connectCourierBot(telegramApi(env.COURIER_BOT_TOKEN, () => botLog), env.COURIER_BOT_TOKEN, env.PUBLIC_BASE_URL, () => botLog)
+  : null;
+
 const app = await buildApp({
   db,
   admin,
   buyerBot,
+  courierBot,
   corsOrigin: env.PUBLIC_BASE_URL,
   uploadsDir: resolve(env.UPLOADS_DIR),
   webDir: env.WEB_DIST_DIR ? resolve(env.WEB_DIST_DIR) : undefined,

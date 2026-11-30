@@ -47,6 +47,7 @@ services:
       ADMIN_PASSWORD_HASH: ${ADMIN_PASSWORD_HASH:-}
       TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
       TELEGRAM_CHAT_ID: ${TELEGRAM_CHAT_ID:-}
+      COURIER_BOT_TOKEN: ${COURIER_BOT_TOKEN:-}
       # Caddy is the only thing that talks to the API, and it sets X-Forwarded-For.
       TRUST_PROXY: "1"
     volumes:

@@ -1,5 +1,6 @@
 import {
   categoryNameSchema,
+  courierPatchSchema,
   customPriceSchema,
   daysInRange,
   expenseSchema,
@@ -41,6 +42,7 @@ import { deleteOrder, editOrder, getOrder, getOrderStats, getToday, listOrders, 
 import { finishPasswordReset } from './services/admin-password';
 import { categoryExists, createCategory, deleteCategory, listAdminCategories, renameCategory } from './services/categories';
 import type { BuyerBot } from './services/buyer-bot';
+import { COURIER_TEXTS, countPendingCouriers, deleteCourier, getCourierSelfie, listCouriers, patchCourier, type CourierBot } from './services/couriers';
 import {
   countNewCustomOrders,
   deleteCustomOrder,
@@ -90,6 +92,8 @@ export interface AdminRoutesOptions {
   uploadsDir: string;
   /** The Telegram bot that tells buyers about their orders; null when it is not connected. */
   buyerBot: BuyerBot | null;
+  /** The delivery bot; null when it is not connected. A courier is then told nothing. */
+  courierBot: CourierBot | null;
   loginLimit: FastifyContextConfig;
 }
 
@@ -108,7 +112,7 @@ function fail(reply: FastifyReply, code: number, error: string) {
 }
 
 export async function registerAdminRoutes(app: FastifyInstance, options: AdminRoutesOptions): Promise<void> {
-  const { db, auth, uploadsDir, buyerBot } = options;
+  const { db, auth, uploadsDir, buyerBot, courierBot } = options;
 
   await app.register(
     async (admin) => {
@@ -175,7 +179,11 @@ export async function registerAdminRoutes(app: FastifyInstance, options: AdminRo
 
       // ---------- Today ----------
 
-      admin.get('/today', async () => ({ ...(await getToday(db)), newCustomOrders: await countNewCustomOrders(db) }));
+      admin.get('/today', async () => ({
+        ...(await getToday(db)),
+        newCustomOrders: await countNewCustomOrders(db),
+        pendingCouriers: await countPendingCouriers(db),
+      }));
 
       // ---------- Products ----------
 
@@ -523,6 +531,39 @@ export async function registerAdminRoutes(app: FastifyInstance, options: AdminRo
       admin.delete('/custom-orders/:id', async (request, reply) => {
         const id = idParam(request);
         if (!id || !(await deleteCustomOrder(db, id))) return fail(reply, 404, 'not_found');
+        return { ok: true };
+      });
+
+      // ----- «Курьеры»: who applied in the delivery bot, and who may take orders -----
+
+      admin.get('/couriers', async () => listCouriers(db));
+
+      // The selfie is for the owner alone: it is served only here, behind the session.
+      admin.get('/couriers/:id/selfie', async (request, reply) => {
+        const id = idParam(request);
+        const image = id ? await getCourierSelfie(db, id) : null;
+        if (!image) return fail(reply, 404, 'not_found');
+        return reply.header('content-type', 'image/webp').header('cache-control', 'private, no-store').send(image);
+      });
+
+      admin.patch('/couriers/:id', async (request, reply) => {
+        const id = idParam(request);
+        if (!id) return fail(reply, 404, 'not_found');
+        const parsed = courierPatchSchema.safeParse(request.body);
+        if (!parsed.success) return fail(reply, 400, 'invalid');
+        const result = await patchCourier(db, id, parsed.data);
+        if (!result) return fail(reply, 404, 'not_found');
+        if (result.statusChanged) {
+          const text = result.courier.status === 'approved' ? COURIER_TEXTS.nowApproved : COURIER_TEXTS.blocked;
+          void courierBot?.send(result.telegramUserId, text);
+        }
+        return result.courier;
+      });
+
+      // For good, the selfie with it: what the owner promised a courier who leaves.
+      admin.delete('/couriers/:id', async (request, reply) => {
+        const id = idParam(request);
+        if (!id || !(await deleteCourier(db, id))) return fail(reply, 404, 'not_found');
         return { ok: true };
       });
 

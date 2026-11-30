@@ -93,6 +93,8 @@ export interface TodayView {
   confirmedOrders: number;
   /** «Свой рецепт» requests nobody has answered yet. */
   newCustomOrders: number;
+  /** Couriers whose application waits for the owner. */
+  pendingCouriers: number;
   /** Total quantity per product across orders that are new or confirmed. */
   totals: { productId: number; name: string; qty: number }[];
 }

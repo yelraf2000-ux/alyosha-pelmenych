@@ -13,6 +13,7 @@ import { runMigrations } from '../src/db/migrate';
 import { products, settings } from '../src/db/schema';
 import type { Notifier } from '../src/notify';
 import type { Keyboard } from '../src/services/buyer-bot';
+import type { CourierBot } from '../src/services/couriers';
 import { SETTING_KEYS } from '../src/services/settings';
 
 const NL = String.fromCharCode(10);
@@ -21,6 +22,8 @@ const NL = String.fromCharCode(10);
 export const TEST_WEBHOOK_SECRET = 'test-webhook-secret';
 /** The chat the tests' shop is run from. */
 export const TEST_ADMIN_CHAT = 9000;
+/** The same for the delivery bot. */
+export const TEST_COURIER_WEBHOOK_SECRET = 'test-courier-webhook-secret';
 
 export const TEST_ADMIN_PASSWORD = 'test-admin-password';
 
@@ -54,7 +57,12 @@ export interface TestContext {
     /** Messages the bot rewrote and buttons it answered. */
     edits: { chatId: number; messageId: number; text: string; keyboard?: Keyboard }[];
     answers: { text: string; alert: boolean }[];
+    /** What the delivery bot wrote to couriers. `contactButton`: the «share my number» button, null when it was taken away. */
+    courier: { chatId: number; text: string; keyboard?: Keyboard; contactButton?: string | null }[];
+    courierAnswers: string[];
   };
+  /** What the delivery bot "downloads" from Telegram: file id → bytes. */
+  courierFiles: Map<string, Buffer>;
   reset: () => Promise<void>;
   close: () => Promise<void>;
 }
@@ -71,7 +79,16 @@ export async function createTestContext(): Promise<TestContext> {
   await runMigrations(url);
   const { db, pool } = createDb(url);
 
-  const sent: TestContext['sent'] = { orders: [], customOrders: [], buyer: [], edits: [], answers: [] };
+  const sent: TestContext['sent'] = { orders: [], customOrders: [], buyer: [], edits: [], answers: [], courier: [], courierAnswers: [] };
+  const courierFiles = new Map<string, Buffer>();
+  const courierBot: CourierBot = {
+    username: 'test_courier_bot',
+    webhookSecret: TEST_COURIER_WEBHOOK_SECRET,
+    send: async (chatId, text, keyboard) => void sent.courier.push({ chatId, text, keyboard }),
+    sendContactRequest: async (chatId, text, contactButton) => void sent.courier.push({ chatId, text, contactButton }),
+    answer: async (_id, text) => void sent.courierAnswers.push(text),
+    download: async (fileId) => courierFiles.get(fileId) ?? null,
+  };
   const notifier: Notifier = {
     orderPlaced: async (order) => void sent.orders.push(order.publicNumber),
     customOrderPlaced: async (order) => void sent.customOrders.push(order.recipeName),
@@ -95,6 +112,7 @@ export async function createTestContext(): Promise<TestContext> {
       edit: async (chatId, messageId, text, keyboard) => void sent.edits.push({ chatId, messageId, text, keyboard }),
       answer: async (_id, text, alert = false) => void sent.answers.push({ text, alert }),
     },
+    courierBot,
     uploadsDir,
     rateLimit: false,
     logger: false,
@@ -104,7 +122,7 @@ export async function createTestContext(): Promise<TestContext> {
 
   async function reset() {
     await db.execute(
-      sql`TRUNCATE order_items, orders, custom_orders, products, settings, admin_password, promo_codes, news_posts, expenses RESTART IDENTITY CASCADE`,
+      sql`TRUNCATE order_items, orders, custom_orders, products, settings, admin_password, promo_codes, news_posts, expenses, courier_selfies, couriers RESTART IDENTITY CASCADE`,
     );
     await db.execute(sql`ALTER SEQUENCE order_number_seq RESTART WITH 1`);
     await db.execute(sql`ALTER SEQUENCE custom_order_number_seq RESTART WITH 1`);
@@ -125,6 +143,9 @@ export async function createTestContext(): Promise<TestContext> {
     sent.buyer.length = 0;
     sent.edits.length = 0;
     sent.answers.length = 0;
+    sent.courier.length = 0;
+    sent.courierAnswers.length = 0;
+    courierFiles.clear();
   }
 
   return {
@@ -132,6 +153,7 @@ export async function createTestContext(): Promise<TestContext> {
     db,
     uploadsDir,
     sent,
+    courierFiles,
     reset,
     buildApp: async (overrides) => {
       const extra = await buildApp({ ...baseOptions, ...overrides });

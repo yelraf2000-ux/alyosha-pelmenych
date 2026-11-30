@@ -3,6 +3,7 @@ import {
   bigint,
   boolean,
   check,
+  customType,
   date,
   doublePrecision,
   index,
@@ -22,6 +23,11 @@ export const orderStatus = pgEnum('order_status', ['new', 'confirmed', 'done', '
 export const promoKind = pgEnum('promo_kind', ['percent', 'amount']);
 /** What an expense is counted in: kilograms, grams, litres, millilitres or pieces. */
 export const expenseUnit = pgEnum('expense_unit', ['kg', 'g', 'l', 'ml', 'pcs']);
+export const courierStatus = pgEnum('courier_status', ['registering', 'pending', 'approved', 'blocked']);
+export const courierLevel = pgEnum('courier_level', ['novice', 'trusted']);
+export const courierTransport = pgEnum('courier_transport', ['foot', 'bicycle', 'scooter', 'motorcycle', 'car']);
+
+const bytea = customType<{ data: Buffer }>({ dataType: () => 'bytea' });
 
 /** Feeds the human-friendly order number: A-0001, A-0002, … */
 export const orderNumberSeq = pgSequence('order_number_seq', { startWith: 1, increment: 1 });
@@ -280,3 +286,46 @@ export const expenses = pgTable(
     index('expenses_spent_on_idx').on(t.spentOn, t.id),
   ],
 );
+
+/**
+ * Couriers (services/couriers.ts). Anyone may write to the delivery bot; it asks for a name, a
+ * district, the transport, a selfie and the account's own phone number, and the owner then approves or refuses.
+ * The fields are empty until the bot has been given them: the first empty one is its next question.
+ */
+export const couriers = pgTable(
+  'couriers',
+  {
+    id: serial('id').primaryKey(),
+    /** The Telegram account, which is also its private chat with the bot. It never changes. */
+    telegramUserId: bigint('telegram_user_id', { mode: 'number' }).notNull().unique(),
+    telegramUsername: text('telegram_username'),
+    firstName: text('first_name'),
+    lastName: text('last_name'),
+    district: text('district'),
+    transport: courierTransport('transport'),
+    /** From Telegram's «share contact» button: the account's own number, not a typed one. */
+    phone: text('phone'),
+    status: courierStatus('status').notNull().default('registering'),
+    level: courierLevel('level').notNull().default('novice'),
+    isFavourite: boolean('is_favourite').notNull().default(false),
+    idSeen: boolean('id_seen').notNull().default(false),
+    /** The owner's own note. The courier never sees it. */
+    ownerNote: text('owner_note'),
+    approvedAt: timestamp('approved_at', { withTimezone: true }),
+    ...timestamps,
+  },
+  (t) => [index('couriers_status_idx').on(t.status, t.id)],
+);
+
+/**
+ * A courier's selfie, kept in the database and not in the uploads folder: that folder is served
+ * to anyone who knows a file's name, and this picture is for the owner alone. In a table of its
+ * own, so that listing couriers does not drag the pictures along.
+ */
+export const courierSelfies = pgTable('courier_selfies', {
+  courierId: integer('courier_id')
+    .primaryKey()
+    .references(() => couriers.id, { onDelete: 'cascade' }),
+  /** WebP, at most 640 px on the long side. */
+  image: bytea('image').notNull(),
+});

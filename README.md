@@ -68,6 +68,7 @@ server it is `.env` next to `docker-compose.yml`.
 | `SESSION_SECRET` | dev value | set | Signs the admin session cookie; at least 32 characters |
 | `TELEGRAM_BOT_TOKEN` | optional | set | Bot that sends the notifications |
 | `TELEGRAM_CHAT_ID` | optional | set | Who receives them |
+| `COURIER_BOT_TOKEN` | — | optional | The delivery bot, where couriers apply. A different bot from the one above. |
 | `UPLOADS_DIR` | `uploads` | set in the image | Folder for product photos |
 | `TRUST_PROXY` | `0` | set by Compose | `1` only behind the reverse proxy |
 | `PORT` | `3000` | set in the image | API port |
@@ -329,6 +330,42 @@ the server changes.
 
 What buyers are told is in `apps/api/src/services/buyer-bot.ts`; the admin side is in
 `apps/api/src/services/admin-bot.ts` and `apps/api/src/notify.ts`.
+
+## Couriers
+
+Couriers have a Telegram bot of their own, separate from the shop's, so that they and the buyers
+never meet in one chat. This is the first part of the delivery system: applying and being
+approved. Offering orders, statuses, fees and live location are not built yet.
+
+**Applying.** Anyone may start the delivery bot. It asks six things, one message at a time:
+first name, surname, district (buttons for Yerevan's twelve, or typed), transport (on foot,
+bicycle, kick scooter, motorcycle or scooter, car: buttons only), a selfie, and the phone
+number, which is taken with Telegram's «share contact» button, so it is the account's own number
+and not a typed one. `/restart` begins again. Nobody is shown to the owner before the last answer.
+
+**Approving.** The application appears in the admin under «Курьеры», and the shop's own bot tells
+the admin chats about it. The owner approves or refuses; the delivery bot tells the courier. Later
+he can block and unblock, mark «Документ видел» after looking at an ID in person (nothing of the
+ID is stored), set the level («Новичок» / «Проверенный»), correct the transport, star a favourite, and keep a private
+note. Only a change of status is told to the courier.
+
+**What is stored.** The Telegram account's number, the name, district, transport, phone and one selfie, made
+small (640 px). The selfie is kept in the database, not in the uploads folder, which is public: it
+is served only to the signed-in owner. «Удалить» removes the courier and the selfie for good; the
+same account may apply again from nothing.
+
+Setting it up:
+
+1. In **@BotFather**, `/newbot`: a second bot, for example «Алёша Доставка». Keep its token secret.
+2. Put the token into `COURIER_BOT_TOKEN` (the service's Environment page on Render, `.env` on a
+   server) and restart. The log says `Delivery bot @… is connected`. Like the shop's bot it needs
+   the public https address, so it does not work on `localhost`.
+3. Give future couriers the link `https://t.me/<the bot's username>`.
+
+The server refuses to start if both bots are given the same token: the second would take over
+the first one's messages.
+
+The bot's wording and the questions are in `apps/api/src/services/couriers.ts`.
 
 ## Admin password
 

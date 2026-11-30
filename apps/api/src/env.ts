@@ -28,6 +28,8 @@ const envSchema = z.object({
     .pipe(z.string().url()),
   TELEGRAM_BOT_TOKEN: optional,
   TELEGRAM_CHAT_ID: optional,
+  /** A second bot, for couriers only (services/couriers.ts). Without it the shop has no couriers. */
+  COURIER_BOT_TOKEN: optional,
   NODE_ENV: z.string().default('development'),
   /** bcrypt hash of the admin password; set it with `npm run admin:password`. */
   ADMIN_PASSWORD_HASH: optional

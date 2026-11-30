@@ -6,6 +6,7 @@ import { Logo } from '../components/Logo';
 import '../styles/admin.css';
 import { adminApi, ApiError, setUnauthorizedHandler } from './api';
 import { CategoriesPage } from './Categories';
+import { CouriersPage } from './Couriers';
 import { CustomOrdersPage } from './CustomOrders';
 import { NewsFormPage, NewsPage } from './News';
 import { OrderPage, OrdersPage } from './Orders';
@@ -23,13 +24,14 @@ type AuthState = 'checking' | 'in' | 'out' | 'off' | 'error';
 
 // Absolute paths: the bar sits outside the nested <Routes>, where relative links
 // would resolve against whatever admin page is open.
-// The two longest labels carry a soft hyphen (\u00AD): on a phone, where eight tabs share the
+// The longest labels carry a soft hyphen (\u00AD): on a phone, where nine tabs share the
 // width, they break into two lines (Промо-/коды); anywhere wider they stay whole.
 const TABS = [
-  { to: '/admin', label: 'Сегодня', end: true },
-  { to: '/admin/orders', label: 'Заказы', end: false },
-  { to: '/admin/recipes', label: 'Рецепты', end: false },
-  { to: '/admin/products', label: 'Товары', end: false },
+  { to: '/admin', label: 'Сегод­ня', end: true },
+  { to: '/admin/orders', label: 'Зака­зы', end: false },
+  { to: '/admin/recipes', label: 'Рецеп­ты', end: false },
+  { to: '/admin/couriers', label: 'Курь\u00ADеры', end: false },
+  { to: '/admin/products', label: 'Това­ры', end: false },
   { to: '/admin/warehouse', label: 'Склад', end: false },
   { to: '/admin/promo-codes', label: 'Промо\u00ADкоды', end: false },
   { to: '/admin/news', label: 'Ново\u00ADсти', end: false },
@@ -206,6 +208,7 @@ export default function AdminApp() {
           <Route path="orders/stats" element={<OrderStatsPage />} />
           <Route path="orders/:id" element={<OrderPage />} />
           <Route path="recipes" element={<CustomOrdersPage />} />
+          <Route path="couriers" element={<CouriersPage />} />
           <Route path="products" element={<ProductsPage />} />
           <Route path="products/categories" element={<CategoriesPage />} />
           <Route path="products/new" element={<ProductFormPage />} />

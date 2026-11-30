@@ -141,6 +141,20 @@
       "when": 1795028234514,
       "tag": "0019_count_in_sold",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1796064496144,
+      "tag": "0020_couriers",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1796065991551,
+      "tag": "0021_courier_transport",
+      "breakpoints": true
     }
   ]
 }

@@ -141,17 +141,22 @@ export function ContactLinks({ phone, telegram }: { phone: string; telegram: str
 }
 
 /**
- * «Заметка для себя»: the owner's own note on an order or a «Свой рецепт» request, kept for him
+ * «Заметка для себя»: the owner's own note on an order, a «Свой рецепт» request or a courier, kept for him
  * alone. `onSave` stores the text and answers the note as saved. `card`: a card of its own.
  */
 export function OwnerNote({
   note,
   onSave,
   card = false,
+  placeholder = 'Например: позвонить после 18:00, оплата наличными',
+  hint = 'Видна только вам, в админке. Покупатель её не видит, и в Telegram она ему не приходит.',
 }: {
   note: string | null;
   onSave: (text: string) => Promise<string | null>;
   card?: boolean;
+  placeholder?: string;
+  /** Who does not see the note: a buyer by default. */
+  hint?: string;
 }) {
   const saved = note ?? '';
   const [text, setText] = useState(saved);
@@ -185,13 +190,13 @@ export function OwnerNote({
         maxLength={2000}
         value={text}
         aria-label="Заметка для себя"
-        placeholder="Например: позвонить после 18:00, оплата наличными"
+        placeholder={placeholder}
         onChange={(event) => {
           setText(event.target.value);
           setDone(false);
         }}
       />
-      <p className="adm-muted">Видна только вам, в админке. Покупатель её не видит, и в Telegram она ему не приходит.</p>
+      <p className="adm-muted">{hint}</p>
       {error && (
         <p className="alert alert--error" role="alert">
           {error}
