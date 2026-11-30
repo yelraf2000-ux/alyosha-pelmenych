@@ -120,6 +120,8 @@ export const settingsSchema = z.object({
   customModifiers: longText,
   customSpices: longText,
   preorderEnabled: z.boolean(),
+  /** Left out by an admin page loaded before this setting existed: off. */
+  courierTrackingRequired: z.boolean().default(false),
   preorderNote: shortText,
   botOrderReceived: botText,
   botOrderConfirmed: botText,

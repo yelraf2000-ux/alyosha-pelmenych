@@ -13,7 +13,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { formatAmd, plural } from '../lib/format';
 import { adminApi } from './api';
-import { ContactLinks, errorText, formatDateTime, LoadState, OwnerNote, PageHead, useLoad } from './shared';
+import { ContactLinks, errorText, formatDateTime, LoadState, OwnerNote, PageHead, useLoad, WhereOnMap } from './shared';
 
 const GROUPS: { status: AdminCourier['status']; title: string; empty: string | null }[] = [
   { status: 'pending', title: 'Ждут подтверждения', empty: null },
@@ -62,6 +62,12 @@ function CourierCard({
     }
   }
 
+  const slips = [
+    courier.releasedCount > 0 && `отказался от взятых: ${courier.releasedCount}`,
+    courier.lateCount > 0 && `опоздал к выдаче: ${courier.lateCount}`,
+    courier.trackingLostCount > 0 && `выключал геопозицию в пути: ${courier.trackingLostCount}`,
+  ].filter((slip): slip is string => Boolean(slip));
+
   async function pay() {
     if (!window.confirm(`Отметить, что вы выплатили ${formatAmd(courier.owedAmd)} курьеру «${name}»? Бот сообщит ему сумму.`)) return;
     setBusy(true);
@@ -106,7 +112,17 @@ function CourierCard({
       {(courier.deliveredCount > 0 || courier.activeCount > 0) && (
         <p className="adm-courier__work">
           {courier.deliveredCount} {plural(courier.deliveredCount, ['доставка', 'доставки', 'доставок'])}
+          {courier.avgDeliveryMinutes !== null && ` · в среднем ${courier.avgDeliveryMinutes} мин от выдачи до двери`}
           {courier.activeCount > 0 && ` · сейчас везёт: ${courier.activeCount}`}
+        </p>
+      )}
+      {/* What went wrong with him, counted by the shop itself; nothing here while there is nothing. */}
+      {slips.length > 0 && <p className="adm-courier__slips">{slips.join(' · ')}</p>}
+      {(courier.lastSeenAt || courier.location) && (
+        <p className="adm-courier__work">
+          {courier.lastSeenAt && `Был в кабинете: ${formatDateTime(courier.lastSeenAt)}`}
+          {courier.lastSeenAt && courier.location && ' · '}
+          {courier.location && <WhereOnMap location={courier.location} />}
         </p>
       )}
       {courier.owedAmd > 0 && (
@@ -137,7 +153,7 @@ function CourierCard({
               disabled={busy}
               onChange={(event) => change({ isFavourite: event.target.checked })}
             />
-            Избранный
+            Избранный: видит новые заказы первым
           </label>
           <label className="adm-courier__level">
             <span className="field__label">Транспорт</span>

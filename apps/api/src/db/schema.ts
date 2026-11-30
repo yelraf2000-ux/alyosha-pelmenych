@@ -313,6 +313,18 @@ export const couriers = pgTable(
     /** The owner's own note. The courier never sees it. */
     ownerNote: text('owner_note'),
     approvedAt: timestamp('approved_at', { withTimezone: true }),
+    /** Orders he took and gave back before the pickup. */
+    releasedCount: integer('released_count').notNull().default(0),
+    /** When he last opened the cabinet or wrote to the bot. */
+    lastSeenAt: timestamp('last_seen_at', { withTimezone: true }),
+    /**
+     * The live location he shares in the delivery bot: the last point, when it came, and until
+     * when Telegram keeps the sharing on (in the past: it has stopped).
+     */
+    lastLat: doublePrecision('last_lat'),
+    lastLng: doublePrecision('last_lng'),
+    lastLocationAt: timestamp('last_location_at', { withTimezone: true }),
+    locationLiveUntil: timestamp('location_live_until', { withTimezone: true }),
     ...timestamps,
   },
   (t) => [index('couriers_status_idx').on(t.status, t.id)],
@@ -364,6 +376,22 @@ export const deliveries = pgTable(
     cancelledAt: timestamp('cancelled_at', { withTimezone: true }),
     /** When the owner paid the courier his fee. */
     feePaidAt: timestamp('fee_paid_at', { withTimezone: true }),
+    /**
+     * When the offer went to every courier. Null: only the owner's favourites have been told,
+     * and only they may take it (FAVOURITES_HEAD_START_MINUTES).
+     */
+    widenedAt: timestamp('widened_at', { withTimezone: true }),
+    /** When the owner was told that nobody takes it. Once per offer. */
+    unclaimedAlertAt: timestamp('unclaimed_alert_at', { withTimezone: true }),
+    /** When the owner was told the courier is late to pick it up. */
+    lateAlertAt: timestamp('late_alert_at', { withTimezone: true }),
+    /** When the owner was told the courier's live location went off on the way. */
+    trackingLostAt: timestamp('tracking_lost_at', { withTimezone: true }),
+    /**
+     * The moving map pins the shop's bot sent for this delivery, to the buyer and to the admin
+     * chats: JSON, [{ chatId, messageId }]. They are moved as the courier moves and stopped at the end.
+     */
+    locationMessages: text('location_messages'),
   },
   (t) => [
     check('deliveries_fee_non_negative', sql`${t.feeAmd} >= 0`),
@@ -371,4 +399,22 @@ export const deliveries = pgTable(
     index('deliveries_courier_idx').on(t.courierId, t.status),
     index('deliveries_status_idx').on(t.status, t.id),
   ],
+);
+
+/**
+ * Where a courier was while he carried an order: the trail the owner has if something goes
+ * wrong. One point per update of his live location, no more often than every few seconds.
+ */
+export const deliveryPoints = pgTable(
+  'delivery_points',
+  {
+    id: serial('id').primaryKey(),
+    deliveryId: integer('delivery_id')
+      .notNull()
+      .references(() => deliveries.id, { onDelete: 'cascade' }),
+    lat: doublePrecision('lat').notNull(),
+    lng: doublePrecision('lng').notNull(),
+    at: timestamp('at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('delivery_points_delivery_idx').on(t.deliveryId, t.id)],
 );

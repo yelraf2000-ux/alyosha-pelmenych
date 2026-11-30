@@ -98,6 +98,17 @@ export function telegramApi(token: string, log: () => Log) {
         return null;
       }
     },
+    /** A pin on the map that can be moved for `seconds`; the id of its message, or null. */
+    async sendLiveLocation(chatId: number, lat: number, lng: number, seconds: number): Promise<number | null> {
+      const message = await call<{ message_id?: number }>('sendLocation', { chat_id: chatId, latitude: lat, longitude: lng, live_period: seconds });
+      return message?.message_id ?? null;
+    },
+    async moveLiveLocation(chatId: number, messageId: number, lat: number, lng: number): Promise<void> {
+      await call('editMessageLiveLocation', { chat_id: chatId, message_id: messageId, latitude: lat, longitude: lng });
+    },
+    async stopLiveLocation(chatId: number, messageId: number): Promise<void> {
+      await call('stopMessageLiveLocation', { chat_id: chatId, message_id: messageId });
+    },
     /** The button next to the input field opens `url` as a mini app: for one chat, or for everyone when `chatId` is left out. */
     async setMenuButton(text: string, url: string, chatId?: number): Promise<void> {
       await call('setChatMenuButton', { ...(chatId !== undefined && { chat_id: chatId }), menu_button: { type: 'web_app', text, web_app: { url } } });
@@ -107,10 +118,8 @@ export function telegramApi(token: string, log: () => Log) {
       return (await call<{ username?: string }>('getMe', {}))?.username ?? null;
     },
     /** Tells Telegram where to deliver what people write to the bot and which buttons they press. */
-    async setWebhook(url: string, secret: string): Promise<boolean> {
-      return (
-        (await call<boolean>('setWebhook', { url, secret_token: secret, allowed_updates: ['message', 'callback_query'] })) === true
-      );
+    async setWebhook(url: string, secret: string, updates: string[] = ['message', 'callback_query']): Promise<boolean> {
+      return (await call<boolean>('setWebhook', { url, secret_token: secret, allowed_updates: updates })) === true;
     },
   };
 }
@@ -199,7 +208,8 @@ export async function connectCourierBot(api: TelegramApi, token: string, publicB
     return null;
   }
   const secret = webhookSecret(token);
-  if (!(await api.setWebhook(new URL('/api/telegram/courier-webhook', url).href, secret))) return null;
+  // «edited_message»: a live location's every move comes as an edit of the message that started it.
+  if (!(await api.setWebhook(new URL('/api/telegram/courier-webhook', url).href, secret, ['message', 'edited_message', 'callback_query']))) return null;
   log().info(`Delivery bot @${username} is connected: couriers can apply in it.`);
   // The courier's cabinet: one tap from the chat, next to the input field.
   const miniAppUrl = new URL('/courier', url).href;
@@ -272,6 +282,9 @@ export async function connectBot(
   for (const chatId of adminChatIds.filter((id) => id > 0)) void api.setMenuButton('Админка', new URL('/admin', url).href, chatId);
   return {
     verifyInitData: (initData) => verifyInitData(token, initData),
+    sendLiveLocation: api.sendLiveLocation,
+    moveLiveLocation: api.moveLiveLocation,
+    stopLiveLocation: api.stopLiveLocation,
     username,
     webhookSecret: secret,
     adminChatIds,

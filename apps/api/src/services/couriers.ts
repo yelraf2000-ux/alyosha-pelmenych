@@ -12,7 +12,7 @@ import sharp from 'sharp';
 import type { Db } from '../db/client';
 import { couriers, courierSelfies } from '../db/schema';
 import type { Keyboard } from './buyer-bot';
-import { courierHasDeliveries, courierStats, NO_STATS, type CourierStats } from './deliveries';
+import { courierHasDeliveries, courierStats, locationOf, NO_STATS, type CourierStats } from './deliveries';
 
 /**
  * The delivery bot: a second Telegram bot, for couriers only (COURIER_BOT_TOKEN). Anyone may
@@ -262,6 +262,14 @@ export async function courierByTelegram(db: Db, telegramUserId: number): Promise
   return courier.status === 'approved' ? courier : 'pending';
 }
 
+/** How fresh «last active» is kept: one write per courier in this long, however often his cabinet asks. */
+const SEEN_EVERY_MS = 5 * 60_000;
+
+export async function touchCourierSeen(db: Db, courier: Row, now = new Date()): Promise<void> {
+  if (courier.lastSeenAt && now.getTime() - courier.lastSeenAt.getTime() < SEEN_EVERY_MS) return;
+  await db.update(couriers).set({ lastSeenAt: now }).where(eq(couriers.id, courier.id));
+}
+
 // ---------- The owner's side ----------
 
 function toAdminCourier(row: Row, selfie: boolean, stats: CourierStats = NO_STATS): AdminCourier {
@@ -282,6 +290,12 @@ function toAdminCourier(row: Row, selfie: boolean, stats: CourierStats = NO_STAT
     deliveredCount: stats.deliveredCount,
     activeCount: stats.activeCount,
     owedAmd: stats.owedAmd,
+    releasedCount: row.releasedCount,
+    lateCount: stats.lateCount,
+    trackingLostCount: stats.trackingLostCount,
+    avgDeliveryMinutes: stats.avgDeliveryMinutes,
+    lastSeenAt: row.lastSeenAt?.toISOString() ?? null,
+    location: locationOf(row),
     createdAt: row.createdAt.toISOString(),
     approvedAt: row.approvedAt?.toISOString() ?? null,
   };

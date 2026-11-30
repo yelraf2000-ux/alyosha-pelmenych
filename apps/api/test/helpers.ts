@@ -14,6 +14,7 @@ import { products, settings } from '../src/db/schema';
 import type { Notifier } from '../src/notify';
 import type { Keyboard } from '../src/services/buyer-bot';
 import type { CourierBot } from '../src/services/couriers';
+import type { Bots } from '../src/services/delivery-flow';
 import { SETTING_KEYS } from '../src/services/settings';
 
 const NL = String.fromCharCode(10);
@@ -60,9 +61,13 @@ export interface TestContext {
     /** What the delivery bot wrote to couriers. `contactButton`: the «share my number» button, null when it was taken away. */
     courier: { chatId: number; text: string; keyboard?: Keyboard; contactButton?: string | null }[];
     courierAnswers: string[];
+    /** The moving map pins of the shop's bot: every one started, moved and stopped. */
+    pins: { action: 'start' | 'move' | 'stop'; chatId: number; messageId: number; lat?: number; lng?: number }[];
   };
   /** What the delivery bot "downloads" from Telegram: file id → bytes. */
   courierFiles: Map<string, Buffer>;
+  /** The tests' two bots, for calling what the server does by the clock. */
+  bots: Bots;
   reset: () => Promise<void>;
   close: () => Promise<void>;
 }
@@ -79,7 +84,8 @@ export async function createTestContext(): Promise<TestContext> {
   await runMigrations(url);
   const { db, pool } = createDb(url);
 
-  const sent: TestContext['sent'] = { orders: [], customOrders: [], buyer: [], edits: [], answers: [], courier: [], courierAnswers: [] };
+  const sent: TestContext['sent'] = { orders: [], customOrders: [], buyer: [], edits: [], answers: [], courier: [], courierAnswers: [], pins: [] };
+  let nextPin = 100;
   const courierFiles = new Map<string, Buffer>();
   const courierBot: CourierBot = {
     username: 'test_courier_bot',
@@ -115,6 +121,13 @@ export async function createTestContext(): Promise<TestContext> {
       edit: async (chatId, messageId, text, keyboard) => void sent.edits.push({ chatId, messageId, text, keyboard }),
       answer: async (_id, text, alert = false) => void sent.answers.push({ text, alert }),
       verifyInitData: (initData) => (/^admin:-?\d+$/.test(initData) ? Number(initData.slice(6)) : null),
+      sendLiveLocation: async (chatId, lat, lng) => {
+        nextPin += 1;
+        sent.pins.push({ action: 'start', chatId, messageId: nextPin, lat, lng });
+        return nextPin;
+      },
+      moveLiveLocation: async (chatId, messageId, lat, lng) => void sent.pins.push({ action: 'move', chatId, messageId, lat, lng }),
+      stopLiveLocation: async (chatId, messageId) => void sent.pins.push({ action: 'stop', chatId, messageId }),
     },
     courierBot,
     uploadsDir,
@@ -126,7 +139,7 @@ export async function createTestContext(): Promise<TestContext> {
 
   async function reset() {
     await db.execute(
-      sql`TRUNCATE order_items, orders, custom_orders, products, settings, admin_password, promo_codes, news_posts, expenses, deliveries, courier_selfies, couriers RESTART IDENTITY CASCADE`,
+      sql`TRUNCATE order_items, orders, custom_orders, products, settings, admin_password, promo_codes, news_posts, expenses, delivery_points, deliveries, courier_selfies, couriers RESTART IDENTITY CASCADE`,
     );
     await db.execute(sql`ALTER SEQUENCE order_number_seq RESTART WITH 1`);
     await db.execute(sql`ALTER SEQUENCE custom_order_number_seq RESTART WITH 1`);
@@ -149,6 +162,7 @@ export async function createTestContext(): Promise<TestContext> {
     sent.answers.length = 0;
     sent.courier.length = 0;
     sent.courierAnswers.length = 0;
+    sent.pins.length = 0;
     courierFiles.clear();
   }
 
@@ -158,6 +172,7 @@ export async function createTestContext(): Promise<TestContext> {
     uploadsDir,
     sent,
     courierFiles,
+    bots: { shop: baseOptions.buyerBot ?? null, courier: courierBot },
     reset,
     buildApp: async (overrides) => {
       const extra = await buildApp({ ...baseOptions, ...overrides });

@@ -2,7 +2,7 @@ import { deliveryCodeSchema, type CourierAccessError } from '@alyosha/shared';
 import type { FastifyContextConfig, FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { Db } from './db/client';
 import type { couriers } from './db/schema';
-import { courierByTelegram } from './services/couriers';
+import { courierByTelegram, touchCourierSeen } from './services/couriers';
 import { courierHome } from './services/deliveries';
 import { acceptAndTell, deliverAndTell, pickUpAndTell, releaseAndTell, type Bots } from './services/delivery-flow';
 import { getSettings } from './services/settings';
@@ -50,6 +50,8 @@ export async function registerCourierRoutes(app: FastifyInstance, options: Couri
         const found = await courierByTelegram(db, userId);
         if (typeof found === 'string') return fail(reply, 403, found satisfies CourierAccessError);
         request.courier = found;
+        // «Last active» on the owner's page; written at most once in a few minutes.
+        void touchCourierSeen(db, found);
       });
 
       courier.all('/*', (_request, reply) => fail(reply, 404, 'not_found'));
@@ -61,7 +63,10 @@ export async function registerCourierRoutes(app: FastifyInstance, options: Couri
       // The first courier to get here has the order.
       courier.post('/deliveries/:id/accept', { config: options.limit }, async (request, reply) => {
         const id = idParam(request);
-        if (!id || !(await acceptAndTell(db, bots, request.courier, id))) return fail(reply, 409, 'taken');
+        if (!id) return fail(reply, 409, 'taken');
+        // taken: somebody was first; busy, too_big: what a novice may not do (services/deliveries.ts).
+        const result = await acceptAndTell(db, bots, request.courier, id);
+        if (!result.ok) return fail(reply, 409, result.error);
         return home(request);
       });
 
@@ -74,7 +79,9 @@ export async function registerCourierRoutes(app: FastifyInstance, options: Couri
 
       courier.post('/deliveries/:id/picked-up', { config: options.limit }, async (request, reply) => {
         const id = idParam(request);
-        if (!id || !(await pickUpAndTell(db, bots, request.courier, id))) return fail(reply, 409, 'gone');
+        const result = id ? await pickUpAndTell(db, bots, request.courier, id) : 'gone';
+        // need_location: the owner requires a live location, and he is not sharing one.
+        if (result !== true) return fail(reply, 409, result);
         return home(request);
       });
 

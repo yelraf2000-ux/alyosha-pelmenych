@@ -79,6 +79,17 @@ export interface AdminCourier {
   activeCount: number;
   /** Fees of delivered orders the owner has not paid him yet. */
   owedAmd: number;
+  /** Orders he took and gave back before the pickup. */
+  releasedCount: number;
+  /** Orders he took and was late to pick up (see `PICKUP_LATE_MINUTES`). */
+  lateCount: number;
+  /** Deliveries during which his live location went off while it was required. */
+  trackingLostCount: number;
+  /** From the pickup to the door, on average; null before his first delivery. */
+  avgDeliveryMinutes: number | null;
+  /** When he last opened the cabinet or wrote to the bot; null: never since this was counted. */
+  lastSeenAt: string | null;
+  location: CourierLocation | null;
   createdAt: string;
   approvedAt: string | null;
 }
@@ -115,6 +126,26 @@ export const DELIVERY_STATUS_LABELS: Record<DeliveryStatus, string> = {
   cancelled: 'Отменена',
 };
 
+/** How long the owner's favourites have a new order to themselves before everyone else is told. */
+export const FAVOURITES_HEAD_START_MINUTES = 3;
+/** An order nobody took for this long: the owner is told. */
+export const UNCLAIMED_ALERT_MINUTES = 10;
+/** A courier who took an order and has not picked it up for this long is late: the owner is told. */
+export const PICKUP_LATE_MINUTES = 40;
+/** A novice takes one order at a time, and only orders whose goods cost no more than this. */
+export const NOVICE_MAX_ORDER_AMD = 20_000;
+/** This many delivered orders make a novice a trusted courier. */
+export const TRUSTED_AFTER_DELIVERIES = 5;
+
+/** Where a courier was last seen by the delivery bot, from the live location he shares in it. */
+export interface CourierLocation {
+  lat: number;
+  lng: number;
+  at: string;
+  /** He is sharing right now; false: this is where the sharing stopped. */
+  live: boolean;
+}
+
 /** Wrong codes a courier may enter before only the owner can close the delivery. */
 export const DELIVERY_CODE_ATTEMPTS = 5;
 
@@ -137,6 +168,14 @@ export interface AdminDelivery {
   /** Offered to this courier alone; null: to everyone approved. */
   onlyCourier: { id: number; name: string } | null;
   feePaid: boolean;
+  /** Still with the owner's favourites only; everyone else is told after the head start. */
+  favouritesOnly: boolean;
+  /** The courier was late to pick it up. */
+  late: boolean;
+  /** His live location went off on the way, while it was required. */
+  trackingLost: boolean;
+  /** Where the courier who has it is; null: nobody has it, or he never shared a location. */
+  courierLocation: CourierLocation | null;
   offeredAt: string;
   acceptedAt: string | null;
   pickedUpAt: string | null;
@@ -162,6 +201,11 @@ export interface CourierOffer {
   items: { name: string; qty: number }[];
   /** Offered to this courier alone. */
   personal: boolean;
+  /**
+   * Why this courier cannot take it right now: a novice with an order in hand (`busy`), or a
+   * novice and an order too large for one (`too_big`). Null: he can.
+   */
+  blocked: 'busy' | 'too_big' | null;
   offeredAt: string;
 }
 
@@ -197,6 +241,8 @@ export interface CourierHome {
   /** Where orders are picked up. */
   pickupAddress: string;
   shopPhone: string;
+  /** `required`: no «Забрал заказ» without a live location; `live`: he is sharing one now. */
+  tracking: { required: boolean; live: boolean };
   offers: CourierOffer[];
   active: CourierJob[];
   /** The latest finished ones, newest first. */

@@ -334,9 +334,8 @@ What buyers are told is in `apps/api/src/services/buyer-bot.ts`; the admin side 
 ## Couriers
 
 Couriers have a Telegram bot of their own, separate from the shop's, so that they and the buyers
-never meet in one chat. Two parts are built: applying and being approved, and delivering an order
-(below, "Deliveries"). Live location, levels that limit a new courier, and offering to favourites
-first are not built yet: the level and the star are kept but change nothing.
+never meet in one chat. This section is about applying and being approved; "Deliveries" below is
+about bringing an order, and "Levels, favourites, the clock and the map" about the rest.
 
 **Applying.** Anyone may start the delivery bot. It asks six things, one message at a time:
 first name, surname, district (buttons for Yerevan's twelve, or typed), transport (on foot,
@@ -395,6 +394,46 @@ order calls its courier off; marking it «Выполнен» by hand closes a de
 how many orders he has brought and «К выплате»; «Выплачено» marks all of it paid and the bot tells
 him the sum. The courier's cabinet shows the same numbers from his side. A courier who has brought
 an order cannot be deleted, only blocked: his deliveries are the shop's history.
+
+### Levels, favourites, the clock and the map
+
+**Levels.** A new courier is a «Новичок»: he takes one order at a time, and only orders whose
+goods cost no more than 20 000 ֏ (he is not even told about larger ones). With his fifth delivered
+order he becomes «Проверенный» by himself and is told so; the limits are gone. The owner can set
+either level by hand at any time, and an order he offers a novice by name passes both limits: that
+is his own decision.
+
+**Favourites.** An order offered to everyone goes to the starred couriers first. For three minutes
+only they are told and only they can take it; then everyone else is told. With no favourites, and
+for an order given back by a courier, there is no waiting.
+
+**By the clock.** Every half a minute the server looks for:
+
+- an order nobody has taken for 10 minutes — the owner is told once;
+- a courier who took an order 40 minutes ago and has not picked it up — he is reminded, the owner
+  is told, and it is counted as «опоздал к выдаче». The order stays his: the owner decides whether
+  to call him or to cancel the delivery and send it out again (the food may be what is late).
+
+**The map.** A courier shows where he is by sharing a live location in the delivery bot's chat
+(📎 → «Геопозиция» → «Транслировать геопозицию»): Telegram keeps sending it with the phone locked.
+While he carries an order, the shop's bot shows him as a moving pin to the buyer (if the buyer
+follows the order in the bot) and to the admin chats, from «Забрал заказ» to the door, and the
+order's page links to his last point on the map. Every point is also kept as the delivery's trail
+(table `delivery_points`), at most one in ten seconds; nothing shows the trail yet, it is there to
+be looked up if an order goes missing.
+
+«Настройки → Курьеры → Требовать геопозицию при доставке» (off by default) makes it a rule: no
+«Забрал заказ» without a live location, and if it goes off on the way (he stops it, or the time he
+chose runs out) he is asked to turn it on and the owner is told once. The buyer's code still closes
+the delivery either way. Without the switch, sharing is the courier's choice.
+
+**What the shop counts** on a courier's card, by itself: orders delivered and the average time
+from pickup to door, orders he took and gave back, times he was late to the pickup, deliveries
+during which his required location went off, when he last opened the cabinet, and where he was
+last seen. There are no stars from buyers.
+
+The five numbers above (20 000 ֏, 5 deliveries, 3, 10 and 40 minutes) are constants in
+`packages/shared/src/couriers.ts`.
 
 ### The two mini apps
 

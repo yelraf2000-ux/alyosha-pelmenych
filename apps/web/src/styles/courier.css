@@ -121,3 +121,23 @@
   margin: 0;
   box-shadow: var(--shadow-s);
 }
+
+/* Whether the buyer can see him on the map, and how to make it so. */
+.crr-tracking {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: var(--radius-m);
+  background: var(--blue-glass);
+  color: var(--ink);
+}
+
+.crr-tracking p {
+  margin: 0;
+}
+
+.crr-tracking--on {
+  background: #fff;
+  box-shadow: var(--shadow-s);
+}

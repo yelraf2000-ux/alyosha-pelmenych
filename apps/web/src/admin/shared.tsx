@@ -1,4 +1,4 @@
-import type { OrderStatus } from '@alyosha/shared';
+import type { CourierLocation, OrderStatus } from '@alyosha/shared';
 import { useCallback, useEffect, useRef, useState, type DependencyList, type FormEvent, type ReactNode } from 'react';
 import { telHref } from '../lib/format';
 import { ApiError } from './api';
@@ -34,6 +34,7 @@ const ERROR_TEXTS: Record<string, string> = {
   delivery_exists: 'Этот заказ уже отправлен курьерам. Обновите страницу.',
   delivery_gone: 'Эту доставку уже закрыли или отменили. Обновите страницу.',
   no_courier: 'Этот курьер больше не работает. Выберите другого.',
+  taken: 'Этот заказ уже взяли.',
   forbidden_origin: 'Запрос отклонён. Откройте админку по адресу сайта и попробуйте снова.',
 };
 
@@ -128,6 +129,20 @@ export function PageHead({ title, children }: { title: string; children?: ReactN
 
 export function StatusBadge({ status }: { status: OrderStatus }) {
   return <span className={`adm-status adm-status--${status}`}>{STATUS_LABELS[status]}</span>;
+}
+
+/** Where a courier is, as a link to the map, with how fresh the point is. */
+export function WhereOnMap({ location }: { location: CourierLocation }) {
+  return (
+    <>
+      <a href={`https://yandex.com/maps/?pt=${location.lng},${location.lat}&z=16&l=map`} target="_blank" rel="noreferrer">
+        на карте
+      </a>{' '}
+      <span className="adm-muted">
+        {location.live ? 'транслирует, точка от' : 'трансляция выключена, последняя точка от'} {formatDateTime(location.at)}
+      </span>
+    </>
+  );
 }
 
 /** One-tap ways to reach a buyer (SPEC §7). */

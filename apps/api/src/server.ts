@@ -6,6 +6,7 @@ import { createDb } from './db/client';
 import { loadEnv } from './env';
 import { consoleNotifier, telegramNotifier } from './notify';
 import { applyStoredPassword } from './services/admin-password';
+import { sweepDeliveries } from './services/delivery-flow';
 import { adminChatIdsFromEnv, connectBot, connectCourierBot, devCourierBot, telegramApi } from './telegram';
 
 const env = loadEnv();
@@ -101,8 +102,16 @@ if (!admin) {
   app.log.warn('ADMIN_PASSWORD_HASH / SESSION_SECRET are not set: the admin panel is switched off.');
 }
 
+// What a delivery does by the clock: the favourites' head start running out, an order nobody
+// takes, a courier late to the pickup, a live location gone quiet (services/delivery-flow.ts).
+const SWEEP_EVERY_MS = 30_000;
+const sweep = setInterval(() => {
+  sweepDeliveries(db, { shop: buyerBot, courier: courierBot }).catch((error: unknown) => app.log.error(error, 'Delivery sweep failed'));
+}, SWEEP_EVERY_MS);
+
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {
   process.on(signal, () => {
+    clearInterval(sweep);
     void app.close().then(() => pool.end());
   });
 }

@@ -68,6 +68,7 @@ const SEED_SETTINGS: Settings = {
   telegramContact: 'whosit', // where the bot's «Написать Алёше» button leads
   // Out-of-stock products can be pre-ordered; Алексей asked for it (October 2026).
   preorderEnabled: true,
+  courierTrackingRequired: false,
   preorderNote: DEFAULT_PREORDER_NOTE,
   ...DEFAULT_BOT_TEXTS,
   // «Свой рецепт»: the options Алексей listed. He edits them in «Настройки», one per line.

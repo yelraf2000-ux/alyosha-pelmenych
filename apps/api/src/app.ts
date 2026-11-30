@@ -41,7 +41,7 @@ import {
 } from './services/buyer-bot';
 import { registerCourierRoutes } from './courier-routes';
 import { courierAppliedText, handleCourierUpdate, type CourierBot } from './services/couriers';
-import { handleTakeButton, type Bots } from './services/delivery-flow';
+import { handleCourierLocation, handleTakeButton, type Bots } from './services/delivery-flow';
 import { placeCustomOrder } from './services/custom-orders';
 import { evaluatePromo, promoLinesFor } from './services/promo-codes';
 import { getSettings } from './services/settings';
@@ -326,6 +326,15 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
         await handleTakeButton(db, bots, pressed);
         return { ok: true };
       }
+      // A live location, and its every move after that (Telegram sends those as edits).
+      const update = request.body as { message?: { location?: unknown }; edited_message?: { location?: unknown } } | null;
+      const located = update?.message?.location ? update.message : update?.edited_message?.location ? update.edited_message : null;
+      if (located) {
+        await handleCourierLocation(db, bots, located as Parameters<typeof handleCourierLocation>[2]);
+        return { ok: true };
+      }
+      // Any other edited message is not for the bot.
+      if (update?.edited_message) return { ok: true };
       await handleCourierUpdate(db, courierBot, request.body, (courier) => {
         // The owner hears about it in the shop's own bot, where his orders already come.
         const keyboard = buyerBot?.adminUrl ? [[{ text: 'Открыть в админке', url: `${buyerBot.adminUrl}/couriers` }]] : undefined;

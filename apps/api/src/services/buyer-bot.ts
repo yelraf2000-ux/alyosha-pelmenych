@@ -45,6 +45,13 @@ export interface BuyerBot {
    * the bot's token). The account's id, or null when the signature is wrong or too old.
    */
   verifyInitData: (initData: string) => number | null;
+  /**
+   * A pin on the map that can be moved for `seconds`: where the courier with an order is. Answers
+   * the message's id, by which it is moved and stopped; null when Telegram refused.
+   */
+  sendLiveLocation: (chatId: number, lat: number, lng: number, seconds: number) => Promise<number | null>;
+  moveLiveLocation: (chatId: number, messageId: number, lat: number, lng: number) => Promise<void>;
+  stopLiveLocation: (chatId: number, messageId: number) => Promise<void>;
 }
 
 /**

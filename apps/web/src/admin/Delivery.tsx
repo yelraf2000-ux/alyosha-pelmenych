@@ -1,8 +1,15 @@
-import { DELIVERY_STATUS_LABELS, YEREVAN_DISTRICTS, type AdminCourier, type AdminOrder } from '@alyosha/shared';
+import {
+  DELIVERY_STATUS_LABELS,
+  FAVOURITES_HEAD_START_MINUTES,
+  PICKUP_LATE_MINUTES,
+  YEREVAN_DISTRICTS,
+  type AdminCourier,
+  type AdminOrder,
+} from '@alyosha/shared';
 import { useEffect, useState, type FormEvent } from 'react';
 import { formatAmd, telHref } from '../lib/format';
 import { adminApi } from './api';
-import { errorText, formatDateTime } from './shared';
+import { errorText, formatDateTime, WhereOnMap } from './shared';
 
 /**
  * An order's delivery by a courier, on the order's page: send it out (to every approved courier
@@ -126,6 +133,8 @@ export function OrderDelivery({ order, onChanged }: { order: AdminOrder; onChang
                   </>
                 ) : delivery.onlyCourier ? (
                   `предложен только: ${delivery.onlyCourier.name}`
+                ) : delivery.favouritesOnly ? (
+                  `предложен избранным; через ${FAVOURITES_HEAD_START_MINUTES} мин увидят все`
                 ) : (
                   'предложен всем, пока никто не взял'
                 )}
@@ -138,6 +147,14 @@ export function OrderDelivery({ order, onChanged }: { order: AdminOrder; onChang
                 {delivery.status === 'delivered' && (delivery.feePaid ? ' · выплачено' : ' · ещё не выплачено')}
               </dd>
             </div>
+            {delivery.courierLocation && (
+              <div>
+                <dt>Где курьер</dt>
+                <dd>
+                  <WhereOnMap location={delivery.courierLocation} />
+                </dd>
+              </div>
+            )}
             {delivery.area && (
               <div>
                 <dt>Куда</dt>
@@ -171,6 +188,18 @@ export function OrderDelivery({ order, onChanged }: { order: AdminOrder; onChang
                   ? 'Бот пришлёт код покупателю, когда курьер заберёт заказ.'
                   : 'Покупатель бота не подключил: сообщите ему код сами.'}
               </span>
+            </p>
+          )}
+
+          {delivery.late && delivery.status === 'accepted' && (
+            <p className="alert alert--error" role="alert">
+              Курьер взял заказ больше {PICKUP_LATE_MINUTES} минут назад и до сих пор не забрал. Позвоните ему или отмените доставку и
+              отправьте заказ заново.
+            </p>
+          )}
+          {delivery.trackingLost && delivery.status === 'picked_up' && !delivery.courierLocation?.live && (
+            <p className="alert alert--error" role="alert">
+              У курьера выключилась геопозиция в пути. Бот попросил его включить её снова.
             </p>
           )}
 

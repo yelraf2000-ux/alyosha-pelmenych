@@ -1,5 +1,7 @@
 import {
   COURIER_LEVEL_LABELS,
+  NOVICE_MAX_ORDER_AMD,
+  TRUSTED_AFTER_DELIVERIES,
   type CourierAccessError,
   type CourierHome,
   type CourierJob,
@@ -52,6 +54,9 @@ const ACCESS_TEXTS: Record<CourierAccessError | 'unauthorized' | 'courier_bot_of
 function actionText(error: unknown): string {
   if (!(error instanceof CourierApiError)) return 'Нет связи. Проверьте интернет и попробуйте ещё раз.';
   if (error.code === 'taken') return 'Этот заказ уже взял другой курьер.';
+  if (error.code === 'busy') return 'Сначала довезите заказ, который уже взяли: новичок берёт по одному.';
+  if (error.code === 'too_big') return 'Этот заказ для проверенных курьеров: он дороже, чем возит новичок.';
+  if (error.code === 'need_location') return 'Сначала включите трансляцию геопозиции в чате с ботом: как — написано выше.';
   if (error.code === 'gone') return 'Этого заказа у вас больше нет: возможно, магазин его отменил.';
   if (error.code === 'locked') return 'Слишком много неверных кодов. Позвоните в магазин: доставку закроют там.';
   if (error.code === 'wrong_code') {
@@ -102,10 +107,17 @@ function OfferCard({ offer, busy, act }: { offer: CourierOffer; busy: boolean; a
       <p className="adm-big">{offer.area ?? 'Район уточняется'}</p>
       {offer.personal && <p className="crr-flag">Магазин предлагает этот заказ именно вам</p>}
       <Items items={offer.items} />
+      {offer.blocked && (
+        <p className="adm-muted">
+          {offer.blocked === 'busy'
+            ? 'Сначала довезите заказ, который уже взяли: новичок берёт по одному.'
+            : `Этот заказ дороже ${formatAmd(NOVICE_MAX_ORDER_AMD)}: такие берут проверенные курьеры.`}
+        </p>
+      )}
       <button
         type="button"
         className="btn btn--primary btn--block btn--lg"
-        disabled={busy}
+        disabled={busy || offer.blocked !== null}
         onClick={() => act(() => call('POST', `/deliveries/${offer.id}/accept`))}
       >
         Взять заказ
@@ -118,6 +130,8 @@ function JobCard({ job, home, busy, act }: { job: CourierJob; home: CourierHome;
   const [code, setCode] = useState('');
   const [sure, setSure] = useState(false);
   const locked = job.codeAttemptsLeft === 0;
+  // The shop requires a live location, and he is not sharing one: no pickup until he does.
+  const needLocation = home.tracking.required && !home.tracking.live;
 
   async function deliver(event: FormEvent) {
     event.preventDefault();
@@ -162,11 +176,12 @@ function JobCard({ job, home, busy, act }: { job: CourierJob; home: CourierHome;
           <button
             type="button"
             className="btn btn--primary btn--block btn--lg"
-            disabled={busy}
+            disabled={busy || needLocation}
             onClick={() => act(() => call('POST', `/deliveries/${job.id}/picked-up`))}
           >
             Забрал заказ
           </button>
+          {needLocation && <p className="adm-muted">Кнопка заработает, когда вы включите трансляцию геопозиции (см. вверху страницы).</p>}
           {/* Two taps instead of a system dialog, which Telegram's window does not always show. */}
           <button
             type="button"
@@ -321,6 +336,20 @@ export default function CourierApp() {
           </p>
         )}
 
+        {home.tracking.live ? (
+          <p className="crr-tracking crr-tracking--on">📍 Геопозиция транслируется: покупатель видит вас на карте.</p>
+        ) : (
+          (home.tracking.required || home.active.length > 0) && (
+            <div className="crr-tracking">
+              <strong>{home.tracking.required ? 'Включите трансляцию геопозиции' : 'Покажите покупателю, где вы'}</strong>
+              <p>
+                В чате с ботом доставки нажмите 📎 → «Геопозиция» → «Транслировать геопозицию» и выберите срок не меньше часа.
+                {home.tracking.required ? ' Без этого заказ нельзя отметить как забранный.' : ' Это по желанию.'}
+              </p>
+            </div>
+          )
+        )}
+
         {home.active.length > 0 && (
           <section>
             <h2 className="crr-title">Мои заказы</h2>
@@ -344,6 +373,13 @@ export default function CourierApp() {
             </ul>
           )}
         </section>
+
+        {home.courier.level === 'novice' && (
+          <p className="adm-muted">
+            Вы новичок: один заказ за раз и заказы до {formatAmd(NOVICE_MAX_ORDER_AMD)}. После {TRUSTED_AFTER_DELIVERIES} доставок
+            ограничения снимаются.
+          </p>
+        )}
 
         <section>
           <h2 className="crr-title">Заработок</h2>

@@ -353,6 +353,11 @@
   color: var(--text-muted);
 }
 
+.adm-courier__slips {
+  color: var(--terracotta, #a4442a);
+  font-size: 0.875rem;
+}
+
 .adm-courier__owed {
   display: flex;
   flex-wrap: wrap;
