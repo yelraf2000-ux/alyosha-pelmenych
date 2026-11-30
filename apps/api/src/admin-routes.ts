@@ -1,11 +1,13 @@
 import {
   categoryNameSchema,
   courierPatchSchema,
+  deliveryOfferSchema,
   customPriceSchema,
   daysInRange,
   expenseSchema,
   isIsoDate,
   loginSchema,
+  telegramLoginSchema,
   newsPostSchema,
   orderEditSchema,
   orderNoteSchema,
@@ -71,6 +73,8 @@ import {
   updateProduct,
 } from './services/products';
 import { changeCustomStatusAndTell, changeOrderStatusAndTell } from './services/order-status';
+import { getOrderDelivery, listLiveDeliveries } from './services/deliveries';
+import { cancelAndTell, completeByOwnerAndTell, offerAndTell, payAndTell, type Bots } from './services/delivery-flow';
 import { deletePromoCode, listPromoCodes, savePromoCode } from './services/promo-codes';
 import { getSettings, saveSettings } from './services/settings';
 import { deleteProductVideo, InvalidVideoError, MAX_VIDEO_BYTES, saveProductVideo, VideoBusyError } from './services/videos';
@@ -113,6 +117,7 @@ function fail(reply: FastifyReply, code: number, error: string) {
 
 export async function registerAdminRoutes(app: FastifyInstance, options: AdminRoutesOptions): Promise<void> {
   const { db, auth, uploadsDir, buyerBot, courierBot } = options;
+  const bots: Bots = { shop: buyerBot, courier: courierBot };
 
   await app.register(
     async (admin) => {
@@ -153,6 +158,17 @@ export async function registerAdminRoutes(app: FastifyInstance, options: AdminRo
         if (!parsed.success || !(await checkPassword(auth!, parsed.data.password))) {
           return fail(reply, 401, 'wrong_password');
         }
+        reply.setCookie(SESSION_COOKIE, createSessionToken(auth!), { ...cookieOptions, maxAge: SESSION_TTL_SECONDS });
+        return { ok: true };
+      });
+
+      // The admin opened inside Telegram, from the shop's bot in one of the owner's own chats:
+      // Telegram signs who opened it, and an account that is an admin chat needs no password.
+      // The same trust the order buttons and /password already rest on.
+      admin.post('/telegram-login', { config: { public: true, ...options.loginLimit } }, async (request, reply) => {
+        const parsed = telegramLoginSchema.safeParse(request.body);
+        const userId = parsed.success ? (buyerBot?.verifyInitData(parsed.data.initData) ?? null) : null;
+        if (userId === null || !buyerBot?.adminChatIds.includes(userId)) return fail(reply, 401, 'unauthorized');
         reply.setCookie(SESSION_COOKIE, createSessionToken(auth!), { ...cookieOptions, maxAge: SESSION_TTL_SECONDS });
         return { ok: true };
       });
@@ -461,7 +477,7 @@ export async function registerAdminRoutes(app: FastifyInstance, options: AdminRo
         if (!parsed.success) return fail(reply, 400, 'invalid');
 
         // The buyer who connected the bot hears about every real change of status.
-        const result = await changeOrderStatusAndTell(db, buyerBot, id, parsed.data.status);
+        const result = await changeOrderStatusAndTell(db, bots, id, parsed.data.status);
         if (!result.ok) reply.code(result.error === 'not_found' ? 404 : 409);
         return result;
       });
@@ -479,6 +495,38 @@ export async function registerAdminRoutes(app: FastifyInstance, options: AdminRo
         }
         return result;
       });
+
+      // ----- An order's delivery by a courier -----
+
+      // Sends the order out: to every approved courier, or to the one chosen.
+      admin.post('/orders/:id/delivery', async (request, reply) => {
+        const id = idParam(request);
+        if (!id) return fail(reply, 404, 'not_found');
+        const parsed = deliveryOfferSchema.safeParse(request.body);
+        if (!parsed.success) return fail(reply, 400, 'invalid');
+        const result = await offerAndTell(db, bots, id, parsed.data);
+        if (!result.ok) return fail(reply, result.error === 'not_found' ? 404 : 409, result.error === 'already' ? 'delivery_exists' : result.error);
+        return getOrder(db, id);
+      });
+
+      // Calls it off; the courier who had it is told. The order itself stays as it is.
+      admin.delete('/orders/:id/delivery', async (request, reply) => {
+        const id = idParam(request);
+        const delivery = id ? await getOrderDelivery(db, id) : null;
+        if (!id || !delivery || !(await cancelAndTell(db, bots, delivery.id))) return fail(reply, 409, 'delivery_gone');
+        return getOrder(db, id);
+      });
+
+      // Closes it without the buyer's code; the order becomes «Выполнен».
+      admin.post('/orders/:id/delivery/complete', async (request, reply) => {
+        const id = idParam(request);
+        const delivery = id ? await getOrderDelivery(db, id) : null;
+        if (!id || !delivery || !(await completeByOwnerAndTell(db, bots, delivery.id))) return fail(reply, 409, 'delivery_gone');
+        return getOrder(db, id);
+      });
+
+      // Everything on offer or on its way.
+      admin.get('/deliveries', async () => listLiveDeliveries(db));
 
       // The owner's own note; the buyer is told nothing and never sees it.
       admin.put('/orders/:id/note', async (request, reply) => {
@@ -563,8 +611,17 @@ export async function registerAdminRoutes(app: FastifyInstance, options: AdminRo
       // For good, the selfie with it: what the owner promised a courier who leaves.
       admin.delete('/couriers/:id', async (request, reply) => {
         const id = idParam(request);
-        if (!id || !(await deleteCourier(db, id))) return fail(reply, 404, 'not_found');
+        const removed = id ? await deleteCourier(db, id) : false;
+        if (removed === 'has_deliveries') return fail(reply, 409, 'has_deliveries');
+        if (!removed) return fail(reply, 404, 'not_found');
         return { ok: true };
+      });
+
+      // The owner paid the courier everything he owed him; the courier is told the sum.
+      admin.post('/couriers/:id/pay', async (request, reply) => {
+        const id = idParam(request);
+        if (!id) return fail(reply, 404, 'not_found');
+        return { ok: true, paidAmd: await payAndTell(db, bots, id) };
       });
 
       // ----- «Склад»: the owner's expenses -----

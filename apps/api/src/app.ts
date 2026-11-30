@@ -39,7 +39,9 @@ import {
   WELCOME_TEXT,
   type BuyerBot,
 } from './services/buyer-bot';
+import { registerCourierRoutes } from './courier-routes';
 import { courierAppliedText, handleCourierUpdate, type CourierBot } from './services/couriers';
+import { handleTakeButton, type Bots } from './services/delivery-flow';
 import { placeCustomOrder } from './services/custom-orders';
 import { evaluatePromo, promoLinesFor } from './services/promo-codes';
 import { getSettings } from './services/settings';
@@ -72,6 +74,7 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
   const { db, notifier } = options;
   const buyerBot = options.buyerBot ?? null;
   const courierBot = options.courierBot ?? null;
+  const bots: Bots = { shop: buyerBot, courier: courierBot };
   const limits = options.rateLimit ?? true;
 
   const app = Fastify({
@@ -140,6 +143,9 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
     // SPEC §7: login rate limit.
     loginLimit: limit(5, '15 minutes'),
   });
+
+  // The courier's cabinet, opened inside Telegram from the delivery bot.
+  await registerCourierRoutes(app, { db, bots, limit: limit(240, '1 minute') });
 
   app.get('/api/health', async () => ({ ok: true }));
 
@@ -249,7 +255,7 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
 
     // A button under an order in an admin chat.
     if (update?.callback_query) {
-      await handleAdminCallback(db, buyerBot, update.callback_query);
+      await handleAdminCallback(db, buyerBot, update.callback_query, courierBot);
       return { ok: true };
     }
 
@@ -314,6 +320,12 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
       return { ok: false, error: 'forbidden' };
     }
     try {
+      // «Взять заказ» under an offer; every other button belongs to the application.
+      const pressed = (request.body as { callback_query?: { data?: unknown } } | null)?.callback_query;
+      if (pressed && /^a:\d+$/.test(String(pressed.data))) {
+        await handleTakeButton(db, bots, pressed);
+        return { ok: true };
+      }
       await handleCourierUpdate(db, courierBot, request.body, (courier) => {
         // The owner hears about it in the shop's own bot, where his orders already come.
         const keyboard = buyerBot?.adminUrl ? [[{ text: 'Открыть в админке', url: `${buyerBot.adminUrl}/couriers` }]] : undefined;

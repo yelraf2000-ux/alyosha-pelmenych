@@ -349,6 +349,87 @@
   width: auto;
 }
 
+.adm-courier__work {
+  color: var(--text-muted);
+}
+
+.adm-courier__owed {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  padding: 10px 12px;
+  border-radius: var(--radius-s);
+  background: var(--blue-glass);
+}
+
+.adm-courier-live {
+  display: grid;
+  gap: 8px;
+  margin: 0 0 10px;
+  padding: 0;
+  list-style: none;
+}
+
+.adm-courier-live li {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: 12px;
+  align-items: baseline;
+}
+
+/* ---------- An order's delivery ---------- */
+
+.adm-delivery p {
+  margin: 0 0 10px;
+}
+
+.adm-delivery__form {
+  display: grid;
+  gap: 12px;
+}
+
+.adm-delivery__form label {
+  display: grid;
+  gap: 4px;
+}
+
+.adm-delivery__facts {
+  display: grid;
+  gap: 6px;
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  border-radius: var(--radius-s);
+  background: var(--flour);
+}
+
+.adm-delivery__facts div {
+  display: grid;
+  grid-template-columns: 140px 1fr;
+  gap: 8px;
+}
+
+.adm-delivery__facts dt {
+  color: var(--text-muted);
+}
+
+.adm-delivery__facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.adm-delivery__code {
+  display: grid;
+  gap: 4px;
+}
+
+.adm-delivery__code strong {
+  font-size: 1.5rem;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.15em;
+}
+
 .adm-courier-group h2 {
   margin: 24px 0 12px;
 }

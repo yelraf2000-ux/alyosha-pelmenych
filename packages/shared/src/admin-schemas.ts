@@ -59,6 +59,8 @@ export const reorderSchema = z.object({
 
 export const orderStatusSchema = z.object({ status: z.enum(ORDER_STATUSES) });
 export const loginSchema = z.object({ password: z.string().min(1).max(200) });
+/** Signing in from the admin opened inside Telegram: what Telegram told the page about who opened it. */
+export const telegramLoginSchema = z.object({ initData: z.string().min(1).max(4096) });
 
 /** The shortest admin password the shop accepts. */
 export const ADMIN_PASSWORD_MIN_LENGTH = 10;

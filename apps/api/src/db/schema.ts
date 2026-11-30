@@ -14,6 +14,7 @@ import {
   serial,
   text,
   timestamp,
+  uniqueIndex,
 } from 'drizzle-orm/pg-core';
 
 // Data model from SPEC §5. Money is whole AMD, stored as integers.
@@ -329,3 +330,45 @@ export const courierSelfies = pgTable('courier_selfies', {
   /** WebP, at most 640 px on the long side. */
   image: bytea('image').notNull(),
 });
+
+export const deliveryStatus = pgEnum('delivery_status', ['offered', 'accepted', 'picked_up', 'delivered', 'cancelled']);
+
+/**
+ * An order on its way to the buyer with one of the couriers (services/deliveries.ts). The owner
+ * offers it, to everyone approved or to one courier; the first to accept has it. An order has at
+ * most one delivery that is not cancelled; a cancelled one stays as history and a new one may follow.
+ */
+export const deliveries = pgTable(
+  'deliveries',
+  {
+    id: serial('id').primaryKey(),
+    orderId: integer('order_id')
+      .notNull()
+      .references(() => orders.id, { onDelete: 'cascade' }),
+    /** Who took it; null while it is on offer. A courier with deliveries cannot be deleted. */
+    courierId: integer('courier_id').references(() => couriers.id, { onDelete: 'restrict' }),
+    /** Offered to this courier alone; null: to everyone approved. */
+    onlyCourierId: integer('only_courier_id').references(() => couriers.id, { onDelete: 'set null' }),
+    status: deliveryStatus('status').notNull().default('offered'),
+    /** What the owner pays the courier. */
+    feeAmd: integer('fee_amd').notNull(),
+    /** Where to, roughly: all a courier sees before he takes the order. */
+    area: text('area'),
+    /** Four digits the buyer tells the courier at the door. */
+    code: text('code').notNull(),
+    codeAttempts: integer('code_attempts').notNull().default(0),
+    offeredAt: timestamp('offered_at', { withTimezone: true }).notNull().defaultNow(),
+    acceptedAt: timestamp('accepted_at', { withTimezone: true }),
+    pickedUpAt: timestamp('picked_up_at', { withTimezone: true }),
+    deliveredAt: timestamp('delivered_at', { withTimezone: true }),
+    cancelledAt: timestamp('cancelled_at', { withTimezone: true }),
+    /** When the owner paid the courier his fee. */
+    feePaidAt: timestamp('fee_paid_at', { withTimezone: true }),
+  },
+  (t) => [
+    check('deliveries_fee_non_negative', sql`${t.feeAmd} >= 0`),
+    uniqueIndex('deliveries_one_live_per_order').on(t.orderId).where(sql`${t.status} <> 'cancelled'`),
+    index('deliveries_courier_idx').on(t.courierId, t.status),
+    index('deliveries_status_idx').on(t.status, t.id),
+  ],
+);

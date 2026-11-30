@@ -1,0 +1,123 @@
+/* The courier's cabinet, opened inside Telegram on a phone. It borrows the admin's cards and
+   buttons (admin.css); these are the few things of its own. */
+
+.crr {
+  /* No tab bar at the bottom here. */
+  padding-bottom: 24px;
+}
+
+.crr .adm-main {
+  display: grid;
+  gap: 24px;
+}
+
+.crr-title {
+  margin: 0 0 12px;
+  font-size: 1.125rem;
+}
+
+.crr-card {
+  display: grid;
+  gap: 12px;
+}
+
+.crr-card p {
+  margin: 0;
+}
+
+.crr-card__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.crr-fee {
+  font-family: var(--font-heading);
+  font-size: 1.25rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.crr-flag {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.crr-items {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: var(--radius-s);
+  background: var(--flour);
+  list-style: none;
+}
+
+.crr-route {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.crr-route li {
+  display: grid;
+  gap: 2px;
+  padding-left: 12px;
+  border-left: 3px solid var(--border);
+  font-size: 1.0625rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.crr-route .crr-route__now {
+  border-left-color: var(--amber-500);
+}
+
+.crr-route .crr-route__done {
+  opacity: 0.6;
+}
+
+.crr-comment {
+  font-style: italic;
+}
+
+.crr-paid {
+  font-weight: 600;
+}
+
+.crr-code {
+  display: grid;
+  gap: 8px;
+}
+
+.crr-code__input {
+  font-size: 1.75rem;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.4em;
+  text-align: center;
+}
+
+.crr-history {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  list-style: none;
+}
+
+.crr-history li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 12px;
+}
+
+/* What went wrong stays in sight, wherever on the page the button was. */
+.crr-error {
+  position: sticky;
+  top: 8px;
+  z-index: 5;
+  margin: 0;
+  box-shadow: var(--shadow-s);
+}

@@ -926,7 +926,7 @@ describe('the admin side of the Telegram bot', () => {
   const say = (text: string, chatId = TEST_ADMIN_CHAT, type = 'private') =>
     webhook({ message: { message_id: 1, text, chat: { id: chatId, type } } });
   const actions = (keyboard: Keyboard | undefined) =>
-    (keyboard ?? []).flat().map((button) => ('data' in button ? `${button.text} → ${button.data}` : `${button.text} → ${button.url}`));
+    (keyboard ?? []).flat().map((button) => ('data' in button ? `${button.text} → ${button.data}` : `${button.text} → ${'url' in button ? button.url : button.webApp}`));
 
   it('runs an order from the buttons under it: confirm, complete, cancel, bring back', async () => {
     const id = await addProduct(ctx.db, { name: 'Пельмени', priceAmd: 2400, stockQty: 10 });

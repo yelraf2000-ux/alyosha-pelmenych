@@ -1,5 +1,6 @@
 // Types and helpers for the admin panel (SPEC §7). The input schemas are in admin-schemas.ts.
 
+import type { AdminDelivery } from './couriers';
 import type { Category, DeliveryMethod, Product, StockShortage } from './shop';
 
 export const ORDER_STATUSES = ['new', 'confirmed', 'done', 'cancelled'] as const;
@@ -56,6 +57,8 @@ export interface AdminOrder extends AdminOrderSummary {
   items: { productId: number; name: string; priceAmd: number; qty: number; preorderQty: number }[];
   /** The buyer pressed Start in the shop's bot: status changes reach them in Telegram. */
   telegramLinked: boolean;
+  /** The order's delivery by a courier, unless cancelled; null: none yet, one may be offered. */
+  delivery: AdminDelivery | null;
   updatedAt: string;
 }
 

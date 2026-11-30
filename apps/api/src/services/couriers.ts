@@ -12,6 +12,7 @@ import sharp from 'sharp';
 import type { Db } from '../db/client';
 import { couriers, courierSelfies } from '../db/schema';
 import type { Keyboard } from './buyer-bot';
+import { courierHasDeliveries, courierStats, NO_STATS, type CourierStats } from './deliveries';
 
 /**
  * The delivery bot: a second Telegram bot, for couriers only (COURIER_BOT_TOKEN). Anyone may
@@ -35,6 +36,10 @@ export interface CourierBot {
   answer: (callbackId: string, text: string, alert?: boolean) => Promise<void>;
   /** A file somebody sent to the bot; null when Telegram does not hand it over. */
   download: (fileId: string) => Promise<Buffer | null>;
+  /** The address of the courier's cabinet, opened inside Telegram; null when there is none. */
+  miniAppUrl: string | null;
+  /** Who opened the cabinet: the account's id, or null when Telegram's signature is wrong or too old. */
+  verifyInitData: (initData: string) => number | null;
 }
 
 type Row = typeof couriers.$inferSelect;
@@ -64,8 +69,9 @@ export const COURIER_TEXTS = {
   badPhone: 'Нужен ваш собственный номер: нажмите кнопку «Отправить мой номер» под полем ввода.',
   applied: '<b>Анкета отправлена.</b>\nВладелец посмотрит её и подтвердит. Мы напишем сюда, как только это случится.',
   pending: 'Ваша анкета на проверке. Мы напишем сюда, когда владелец её подтвердит.',
-  approved: '<b>Вы подтверждены.</b>\nКогда в магазине появится заказ на доставку, он придёт сюда.',
-  nowApproved: '✅ <b>Анкета подтверждена.</b>\nКогда в магазине появится заказ на доставку, он придёт сюда.',
+  approved: '<b>Вы подтверждены.</b>\nНовые заказы приходят сюда. Взятые заказы, история и заработок — в кабинете.',
+  nowApproved: '✅ <b>Анкета подтверждена.</b>\nНовые заказы будут приходить сюда. Взятые заказы, история и заработок — в кабинете.',
+  cabinetButton: '📋 Открыть кабинет',
   blocked: 'Доступ к доставке закрыт. Если это ошибка, свяжитесь с магазином.',
   staleButton: 'Эта кнопка устарела.',
 } as const;
@@ -184,7 +190,9 @@ export async function handleCourierUpdate(
   if (courier.telegramUsername !== username) courier = await update(db, courier.id, { telegramUsername: username });
 
   if (courier.status === 'blocked') return bot.send(chatId, COURIER_TEXTS.blocked);
-  if (courier.status === 'approved') return bot.send(chatId, COURIER_TEXTS.approved);
+  if (courier.status === 'approved') {
+    return bot.send(chatId, COURIER_TEXTS.approved, bot.miniAppUrl ? [[{ text: COURIER_TEXTS.cabinetButton, webApp: bot.miniAppUrl }]] : undefined);
+  }
 
   if (text === '/restart') {
     await db.delete(courierSelfies).where(eq(courierSelfies.courierId, courier.id));
@@ -246,9 +254,17 @@ async function toSelfie(input: Buffer | null): Promise<Buffer | null> {
   }
 }
 
+/** The approved courier behind a Telegram account; why not, otherwise. */
+export async function courierByTelegram(db: Db, telegramUserId: number): Promise<Row | 'not_registered' | 'pending' | 'blocked'> {
+  const courier = await findByTelegram(db, telegramUserId);
+  if (!courier) return 'not_registered';
+  if (courier.status === 'blocked') return 'blocked';
+  return courier.status === 'approved' ? courier : 'pending';
+}
+
 // ---------- The owner's side ----------
 
-function toAdminCourier(row: Row, selfie: boolean): AdminCourier {
+function toAdminCourier(row: Row, selfie: boolean, stats: CourierStats = NO_STATS): AdminCourier {
   return {
     id: row.id,
     firstName: row.firstName ?? '',
@@ -263,6 +279,9 @@ function toAdminCourier(row: Row, selfie: boolean): AdminCourier {
     idSeen: row.idSeen,
     ownerNote: row.ownerNote,
     hasSelfie: selfie,
+    deliveredCount: stats.deliveredCount,
+    activeCount: stats.activeCount,
+    owedAmd: stats.owedAmd,
     createdAt: row.createdAt.toISOString(),
     approvedAt: row.approvedAt?.toISOString() ?? null,
   };
@@ -277,7 +296,8 @@ export async function listCouriers(db: Db): Promise<AdminCourier[]> {
     .from(couriers)
     .where(ne(couriers.status, 'registering'))
     .orderBy(asc(couriers.id));
-  return rows.map((row) => toAdminCourier(row.courier, row.selfie));
+  const stats = await courierStats(db);
+  return rows.map((row) => toAdminCourier(row.courier, row.selfie, stats.get(row.courier.id)));
 }
 
 export async function countPendingCouriers(db: Db): Promise<number> {
@@ -322,12 +342,18 @@ export async function patchCourier(
       .where(eq(couriers.id, id))
       .returning();
     const [selfie] = await tx.select({ id: courierSelfies.courierId }).from(courierSelfies).where(eq(courierSelfies.courierId, id));
-    return { courier: toAdminCourier(row!, Boolean(selfie)), telegramUserId: row!.telegramUserId, statusChanged };
+    const stats = (await courierStats(tx, [id])).get(id);
+    return { courier: toAdminCourier(row!, Boolean(selfie), stats), telegramUserId: row!.telegramUserId, statusChanged };
   });
 }
 
-/** For good, the selfie with it. The same account may apply again from nothing. */
-export async function deleteCourier(db: Db, id: number): Promise<boolean> {
+/**
+ * For good, the selfie with it. The same account may apply again from nothing. A courier who has
+ * ever taken an order stays (`has_deliveries`): his deliveries are the shop's history, and he
+ * can be blocked instead.
+ */
+export async function deleteCourier(db: Db, id: number): Promise<boolean | 'has_deliveries'> {
+  if (await courierHasDeliveries(db, id)) return 'has_deliveries';
   const removed = await db.delete(couriers).where(eq(couriers.id, id)).returning({ id: couriers.id });
   return removed.length > 0;
 }

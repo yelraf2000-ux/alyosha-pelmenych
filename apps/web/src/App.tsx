@@ -15,6 +15,8 @@ import { ShopProvider } from './state/ShopContext';
 
 // The admin panel is a separate chunk: buyers never download it.
 const AdminApp = lazy(() => import('./admin/AdminApp'));
+// So is the courier's cabinet, which the delivery bot opens inside Telegram.
+const CourierApp = lazy(() => import('./courier/CourierApp'));
 
 function Storefront() {
   return (
@@ -35,6 +37,14 @@ export default function App() {
           element={
             <Suspense fallback={null}>
               <AdminApp />
+            </Suspense>
+          }
+        />
+        <Route
+          path="courier/*"
+          element={
+            <Suspense fallback={null}>
+              <CourierApp />
             </Suspense>
           }
         />

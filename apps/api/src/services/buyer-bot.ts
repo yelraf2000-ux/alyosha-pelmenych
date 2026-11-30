@@ -40,10 +40,18 @@ export interface BuyerBot {
   edit: (chatId: number, messageId: number, text: string, keyboard?: Keyboard) => Promise<void>;
   /** Answers a pressed button with a short notice (`alert`: as a pop-up). */
   answer: (callbackId: string, text: string, alert?: boolean) => Promise<void>;
+  /**
+   * Checks what a mini app opened from this bot says about who opened it (Telegram signs it with
+   * the bot's token). The account's id, or null when the signature is wrong or too old.
+   */
+  verifyInitData: (initData: string) => number | null;
 }
 
-/** A button under a message: a link, or an action that comes back to the shop as `data`. */
-export type KeyboardButton = { text: string; url: string } | { text: string; data: string };
+/**
+ * A button under a message: a link, an action that comes back to the shop as `data`, or a page
+ * of the site opened inside Telegram as a mini app (`webApp`; private chats only).
+ */
+export type KeyboardButton = { text: string; url: string } | { text: string; data: string } | { text: string; webApp: string };
 /** Rows of buttons. */
 export type Keyboard = KeyboardButton[][];
 

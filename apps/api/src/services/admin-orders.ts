@@ -17,6 +17,7 @@ import {
 import { and, asc, count, desc, eq, inArray, isNotNull, ne, sql } from 'drizzle-orm';
 import type { Db, Tx } from '../db/client';
 import { customOrders, orderItems, orders, products, promoCodes } from '../db/schema';
+import { getOrderDelivery } from './deliveries';
 import { expensesInPeriod } from './expenses';
 import { getSettings } from './settings';
 
@@ -83,6 +84,7 @@ export async function getOrder(db: Db | Tx, id: number): Promise<AdminOrder | nu
       preorderQty: item.preorderQty,
     })),
     telegramLinked: row.telegramChatId !== null,
+    delivery: await getOrderDelivery(db, id),
     updatedAt: row.updatedAt.toISOString(),
   };
 }

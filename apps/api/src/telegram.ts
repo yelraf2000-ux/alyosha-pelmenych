@@ -1,4 +1,4 @@
-import { createHmac } from 'node:crypto';
+import { createHmac, timingSafeEqual } from 'node:crypto';
 import type { BuyerBot, Keyboard } from './services/buyer-bot';
 import type { CourierBot } from './services/couriers';
 
@@ -10,7 +10,13 @@ function replyMarkup(keyboard: Keyboard | undefined) {
   return {
     reply_markup: {
       inline_keyboard: keyboard.map((row) =>
-        row.map((button) => ('url' in button ? { text: button.text, url: button.url } : { text: button.text, callback_data: button.data })),
+        row.map((button) =>
+          'url' in button
+            ? { text: button.text, url: button.url }
+            : 'webApp' in button
+              ? { text: button.text, web_app: { url: button.webApp } }
+              : { text: button.text, callback_data: button.data },
+        ),
       ),
     },
   };
@@ -92,6 +98,10 @@ export function telegramApi(token: string, log: () => Log) {
         return null;
       }
     },
+    /** The button next to the input field opens `url` as a mini app: for one chat, or for everyone when `chatId` is left out. */
+    async setMenuButton(text: string, url: string, chatId?: number): Promise<void> {
+      await call('setChatMenuButton', { ...(chatId !== undefined && { chat_id: chatId }), menu_button: { type: 'web_app', text, web_app: { url } } });
+    },
     /** The bot's own username, or null if the token does not work. */
     async username(): Promise<string | null> {
       return (await call<{ username?: string }>('getMe', {}))?.username ?? null;
@@ -106,6 +116,40 @@ export function telegramApi(token: string, log: () => Log) {
 }
 
 export type TelegramApi = ReturnType<typeof telegramApi>;
+
+/** A mini app's sign-in is good for a day; Telegram hands out a fresh one every time the app is opened. */
+const INIT_DATA_MAX_AGE_SECONDS = 24 * 60 * 60;
+
+/**
+ * Who opened a mini app. Telegram gives the page a string of fields signed with the bot's token
+ * (https://core.telegram.org/bots/webapps#validating-data-received-via-the-mini-app): the hash is
+ * an HMAC of the other fields, sorted, under a key made from the token. Returns the account's id,
+ * or null when the signature does not match, the data is older than a day, or there is no user.
+ */
+export function verifyInitData(token: string, initData: string, now = Date.now()): number | null {
+  if (initData.length > 4096) return null;
+  const fields = new URLSearchParams(initData);
+  const hash = fields.get('hash');
+  if (!hash || !/^[0-9a-f]{64}$/.test(hash)) return null;
+  fields.delete('hash');
+
+  const checkString = [...fields.entries()]
+    .map(([key, value]) => `${key}=${value}`)
+    .sort()
+    .join('\n');
+  const key = createHmac('sha256', 'WebAppData').update(token).digest();
+  const expected = createHmac('sha256', key).update(checkString).digest();
+  if (!timingSafeEqual(expected, Buffer.from(hash, 'hex'))) return null;
+
+  const authDate = Number(fields.get('auth_date'));
+  if (!Number.isInteger(authDate) || now / 1000 - authDate > INIT_DATA_MAX_AGE_SECONDS) return null;
+  try {
+    const id = (JSON.parse(fields.get('user') ?? 'null') as { id?: unknown } | null)?.id;
+    return typeof id === 'number' && Number.isSafeInteger(id) ? id : null;
+  } catch {
+    return null;
+  }
+}
 
 /** Derived from the token, so it needs no setting of its own and changes when the bot does. */
 export function webhookSecret(token: string): string {
@@ -157,9 +201,14 @@ export async function connectCourierBot(api: TelegramApi, token: string, publicB
   const secret = webhookSecret(token);
   if (!(await api.setWebhook(new URL('/api/telegram/courier-webhook', url).href, secret))) return null;
   log().info(`Delivery bot @${username} is connected: couriers can apply in it.`);
+  // The courier's cabinet: one tap from the chat, next to the input field.
+  const miniAppUrl = new URL('/courier', url).href;
+  void api.setMenuButton('Кабинет', miniAppUrl);
   return {
     username,
     webhookSecret: secret,
+    miniAppUrl,
+    verifyInitData: (initData) => verifyInitData(token, initData),
     send: api.send,
     sendContactRequest: api.sendContactRequest,
     answer: api.answer,
@@ -173,6 +222,28 @@ export async function connectCourierBot(api: TelegramApi, token: string, publicB
  * public https address Telegram can call. Without either the function returns null: buyers get
  * no link and the owner's messages come without buttons; everything else works as before.
  */
+/**
+ * A stand-in for the delivery bot in development, where Telegram cannot reach the server: what
+ * it would write to couriers goes to the log, and the cabinet opens for whoever says
+ * `dev:<telegram id>` (the page does when opened as /courier?dev=<id>). Never used in production.
+ */
+export function devCourierBot(publicBaseUrl: string, log: () => Log): CourierBot {
+  const print = async (chatId: number, text: string) => log().info(`[delivery bot → ${chatId}] ${text}`);
+  return {
+    username: 'dev_courier_bot',
+    webhookSecret: 'dev-courier-webhook',
+    miniAppUrl: new URL('/courier', publicBaseUrl).href,
+    send: print,
+    sendContactRequest: print,
+    answer: async (_id, text) => log().info(`[delivery bot answer] ${text}`),
+    download: async () => null,
+    verifyInitData: (initData) => {
+      const id = Number(/^dev:(\d+)$/.exec(initData)?.[1]);
+      return Number.isSafeInteger(id) ? id : null;
+    },
+  };
+}
+
 export async function connectBot(
   api: TelegramApi,
   token: string,
@@ -196,7 +267,11 @@ export async function connectBot(
   const secret = webhookSecret(token);
   if (!(await api.setWebhook(new URL('/api/telegram/webhook', url).href, secret))) return null;
   log().info(`Telegram bot @${username} is connected: buyers can follow their orders in it.`);
+  // In the owner's own chats the button next to the input field opens the admin, already signed in.
+  // A group has no such button: only private chats (positive ids) get one.
+  for (const chatId of adminChatIds.filter((id) => id > 0)) void api.setMenuButton('Админка', new URL('/admin', url).href, chatId);
   return {
+    verifyInitData: (initData) => verifyInitData(token, initData),
     username,
     webhookSecret: secret,
     adminChatIds,

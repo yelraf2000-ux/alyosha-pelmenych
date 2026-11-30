@@ -2,6 +2,7 @@ import { formatAmd, ORDER_STATUSES, type AdminOrderSummary, type OrderStatus, ty
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { adminApi, ApiError } from './api';
+import { OrderDelivery } from './Delivery';
 import { OrderEditor } from './OrderEditor';
 import { ContactLinks, errorText, formatDateTime, LoadState, OwnerNote, PageHead, StatusBadge, useLoad } from './shared';
 
@@ -267,6 +268,8 @@ export function OrderPage() {
         <h2>{order.deliveryMethod === 'pickup' ? 'Самовывоз' : 'Доставка курьером'}</h2>
         {order.deliveryAddress && <p className="adm-big">{order.deliveryAddress}</p>}
       </section>
+
+      {order.deliveryMethod === 'courier' && <OrderDelivery order={order} onChanged={setData} />}
 
       <section className="adm-card">
         <h2>Состав</h2>

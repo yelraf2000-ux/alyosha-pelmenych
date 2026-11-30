@@ -8,7 +8,10 @@ import {
   type CourierPatch,
   type CourierTransport,
 } from '@alyosha/shared';
+import { DELIVERY_STATUS_LABELS } from '@alyosha/shared';
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
+import { formatAmd, plural } from '../lib/format';
 import { adminApi } from './api';
 import { ContactLinks, errorText, formatDateTime, LoadState, OwnerNote, PageHead, useLoad } from './shared';
 
@@ -23,11 +26,13 @@ function CourierCard({
   onChanged,
   onDeleted,
   onError,
+  onPaid,
 }: {
   courier: AdminCourier;
   onChanged: (courier: AdminCourier) => void;
   onDeleted: () => void;
   onError: (message: string | null) => void;
+  onPaid: () => void;
 }) {
   const [busy, setBusy] = useState(false);
   const name = `${courier.firstName} ${courier.lastName}`;
@@ -53,6 +58,20 @@ function CourierCard({
       onDeleted();
     } catch (reason) {
       onError(errorText(reason));
+      setBusy(false);
+    }
+  }
+
+  async function pay() {
+    if (!window.confirm(`Отметить, что вы выплатили ${formatAmd(courier.owedAmd)} курьеру «${name}»? Бот сообщит ему сумму.`)) return;
+    setBusy(true);
+    onError(null);
+    try {
+      await adminApi.payCourier(courier.id);
+      onPaid();
+    } catch (reason) {
+      onError(errorText(reason));
+    } finally {
       setBusy(false);
     }
   }
@@ -83,6 +102,23 @@ function CourierCard({
       </div>
 
       <ContactLinks phone={courier.phone} telegram={courier.telegramUsername} />
+
+      {(courier.deliveredCount > 0 || courier.activeCount > 0) && (
+        <p className="adm-courier__work">
+          {courier.deliveredCount} {plural(courier.deliveredCount, ['доставка', 'доставки', 'доставок'])}
+          {courier.activeCount > 0 && ` · сейчас везёт: ${courier.activeCount}`}
+        </p>
+      )}
+      {courier.owedAmd > 0 && (
+        <div className="adm-courier__owed">
+          <span>
+            К выплате: <strong>{formatAmd(courier.owedAmd)}</strong>
+          </span>
+          <button type="button" className="btn btn--primary" disabled={busy} onClick={pay}>
+            Выплачено
+          </button>
+        </div>
+      )}
 
       {courier.status === 'pending' ? (
         <p className="adm-muted">
@@ -170,6 +206,7 @@ function CourierCard({
 /** Who applied in the delivery bot, who may take orders, and who may not. */
 export function CouriersPage() {
   const { data: couriers, setData, error, reload } = useLoad(() => adminApi.couriers(), [], { refreshOnFocus: true });
+  const { data: live } = useLoad(() => adminApi.liveDeliveries(), [], { refreshOnFocus: true });
   const [actionError, setActionError] = useState<string | null>(null);
 
   return (
@@ -183,6 +220,25 @@ export function CouriersPage() {
         <p className="alert alert--error" role="alert">
           {actionError}
         </p>
+      )}
+
+      {live && live.length > 0 && (
+        <section className="adm-card">
+          <h2>Доставки сейчас</h2>
+          <ul className="adm-courier-live">
+            {live.map((delivery) => (
+              <li key={delivery.id}>
+                <Link to={`/admin/orders/${delivery.orderId}`}>{delivery.orderNumber}</Link>
+                <span>
+                  {DELIVERY_STATUS_LABELS[delivery.status]}
+                  {delivery.courier && ` · ${delivery.courier.name}`}
+                </span>
+                <span className="adm-num">{formatAmd(delivery.feeAmd)}</span>
+              </li>
+            ))}
+          </ul>
+          <p className="adm-muted">Отправить заказ курьерам можно на странице заказа, в блоке «Курьер».</p>
+        </section>
       )}
 
       {!couriers ? (
@@ -210,6 +266,7 @@ export function CouriersPage() {
                       onError={setActionError}
                       onChanged={(changed) => setData(couriers.map((item) => (item.id === changed.id ? changed : item)))}
                       onDeleted={() => setData(couriers.filter((item) => item.id !== courier.id))}
+                      onPaid={reload}
                     />
                   ))}
                 </ul>

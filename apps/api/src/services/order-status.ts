@@ -10,18 +10,20 @@ import {
   type BuyerBot,
 } from './buyer-bot';
 import { getCustomOrder, setCustomOrderStatus } from './custom-orders';
+import { cancelDeliveryOfOrder, closeDeliveryOfOrder } from './deliveries';
+import { tellCancelled, tellClosedByOwner, type Bots } from './delivery-flow';
 import { getSettings } from './settings';
 
 // Changing a status is done from two places, the admin panel and the buttons in the owner's
 // Telegram chat. Both go through here, so the buyer who connected the bot is told either way.
 
-/** Changes an order's status (stock follows, see `changeOrderStatus`) and tells the buyer if it really changed. */
-export async function changeOrderStatusAndTell(
-  db: Db,
-  bot: BuyerBot | null,
-  id: number,
-  next: OrderStatus,
-): Promise<ChangeOrderStatusResult> {
+/**
+ * Changes an order's status (stock follows, see `changeOrderStatus`) and tells the buyer if it
+ * really changed. A delivery follows its order: cancelling the order calls the courier off, and
+ * marking it done closes a delivery a courier has taken.
+ */
+export async function changeOrderStatusAndTell(db: Db, bots: Bots, id: number, next: OrderStatus): Promise<ChangeOrderStatusResult> {
+  const bot = bots.shop;
   const before = bot ? await getOrder(db, id) : null;
   const result = await changeOrderStatus(db, id, next);
   if (bot && result.ok && before && before.status !== result.order.status) {
@@ -30,6 +32,13 @@ export async function changeOrderStatusAndTell(
       const settings = await getSettings(db);
       void bot.send(chatId, orderStatusText(result.order, settings), contactButton(settings));
     }
+  }
+  if (result.ok && result.order.status === 'cancelled') {
+    const row = await cancelDeliveryOfOrder(db, id);
+    if (row) await tellCancelled(db, bots, row);
+  } else if (result.ok && result.order.status === 'done') {
+    const closed = await closeDeliveryOfOrder(db, id);
+    if (closed?.delivered) await tellClosedByOwner(db, bots, closed.row);
   }
   return result;
 }

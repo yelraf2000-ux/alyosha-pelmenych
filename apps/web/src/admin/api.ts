@@ -4,6 +4,8 @@
 import type {
   AdminCategory,
   AdminCourier,
+  AdminDelivery,
+  DeliveryOfferInput,
   CourierPatch,
   AdminNewsPost,
   AdminCustomOrder,
@@ -93,6 +95,8 @@ export const adminApi = {
   me: () => request<{ ok: true }>('GET', '/me'),
   login: (password: string) => request<{ ok: true }>('POST', '/login', { password }),
   logout: () => request<{ ok: true }>('POST', '/logout'),
+  /** The admin opened inside Telegram from the owner's own chat: Telegram's word for who opened it is the login. */
+  telegramLogin: (initData: string) => request<{ ok: true }>('POST', '/telegram-login', { initData }),
   /** `token`: the secret from the link the bot sent for /password. */
   resetPassword: (token: string, password: string) => request<{ ok: true }>('POST', '/password-reset', { token, password }),
 
@@ -160,6 +164,14 @@ export const adminApi = {
   /** For good: the order leaves the list and the statistics, and the buyer is told nothing. */
   deleteOrder: (id: number) => request<{ ok: true }>('DELETE', `/orders/${id}`),
 
+  /** Sends the order out to couriers: to all of them, or to one. */
+  offerDelivery: (id: number, input: DeliveryOfferInput) => request<AdminOrder>('POST', `/orders/${id}/delivery`, input),
+  cancelDelivery: (id: number) => request<AdminOrder>('DELETE', `/orders/${id}/delivery`),
+  /** Without the buyer's code; the order becomes «Выполнен». */
+  completeDelivery: (id: number) => request<AdminOrder>('POST', `/orders/${id}/delivery/complete`),
+  /** Everything on offer or on its way. */
+  liveDeliveries: () => request<AdminDelivery[]>('GET', '/deliveries'),
+
   customOrders: () => request<AdminCustomOrder[]>('GET', '/custom-orders'),
   setCustomOrderStatus: (id: number, status: OrderStatus) =>
     request<AdminCustomOrder>('PATCH', `/custom-orders/${id}`, { status }),
@@ -175,6 +187,8 @@ export const adminApi = {
   updateCourier: (id: number, patch: CourierPatch) => request<AdminCourier>('PATCH', `/couriers/${id}`, patch),
   /** For good, the selfie with it. */
   deleteCourier: (id: number) => request<{ ok: true }>('DELETE', `/couriers/${id}`),
+  /** He was paid everything he was owed; the delivery bot tells him the sum. */
+  payCourier: (id: number) => request<{ ok: true; paidAmd: number }>('POST', `/couriers/${id}/pay`),
   /** Served only to the signed-in owner. */
   courierSelfieUrl: (id: number) => `${BASE}/couriers/${id}/selfie`,
 

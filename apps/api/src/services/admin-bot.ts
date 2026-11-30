@@ -5,6 +5,7 @@ import { customKeyboard, formatCustomOrderMessage, formatOrderMessage, orderKeyb
 import { getOrder, listOrders } from './admin-orders';
 import { startPasswordReset } from './admin-password';
 import type { BuyerBot } from './buyer-bot';
+import type { CourierBot } from './couriers';
 import { listCustomOrders } from './custom-orders';
 import { changeCustomStatusAndTell, changeOrderStatusAndTell } from './order-status';
 
@@ -43,7 +44,7 @@ interface Callback {
 }
 
 /** A button under an order was pressed. */
-export async function handleAdminCallback(db: Db, bot: BuyerBot, callback: Callback): Promise<void> {
+export async function handleAdminCallback(db: Db, bot: BuyerBot, callback: Callback, courierBot: CourierBot | null = null): Promise<void> {
   if (typeof callback.id !== 'string') return;
   const chatId = callback.message?.chat?.id;
   const messageId = callback.message?.message_id;
@@ -54,7 +55,7 @@ export async function handleAdminCallback(db: Db, bot: BuyerBot, callback: Callb
   if (!action) return bot.answer(callback.id, 'Эта кнопка устарела.', true);
 
   if (action.kind === 'order') {
-    const result = await changeOrderStatusAndTell(db, bot, action.id, action.status);
+    const result = await changeOrderStatusAndTell(db, { shop: bot, courier: courierBot }, action.id, action.status);
     if (!result.ok) {
       const why =
         result.error === 'not_found'

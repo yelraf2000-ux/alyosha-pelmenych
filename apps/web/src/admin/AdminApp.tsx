@@ -16,6 +16,7 @@ import { ProductsPage } from './Products';
 import { PromoCodesPage } from './PromoCodes';
 import { ResetPassword } from './ResetPassword';
 import { SettingsPage } from './SettingsPage';
+import { telegramInitData, telegramReady } from '../lib/telegram';
 import { errorText } from './shared';
 import { TodayPage } from './Today';
 import { WarehousePage } from './Warehouse';
@@ -116,12 +117,21 @@ export default function AdminApp() {
 
   useEffect(() => {
     if (IS_DEMO) return;
+    telegramReady();
     setUnauthorizedHandler(() => setAuth('out'));
     adminApi
       .me()
       .then(() => setAuth('in'))
       .catch((reason: unknown) => {
-        if (reason instanceof ApiError && reason.status === 401) setAuth('out');
+        if (reason instanceof ApiError && reason.status === 401) {
+          // Opened inside Telegram from the owner's own chat with the shop's bot: no password needed.
+          if (telegramInitData) {
+            adminApi
+              .telegramLogin(telegramInitData)
+              .then(() => setAuth('in'))
+              .catch(() => setAuth('out'));
+          } else setAuth('out');
+        }
         else if (reason instanceof ApiError && reason.status === 503) setAuth('off');
         else setAuth('error');
       });

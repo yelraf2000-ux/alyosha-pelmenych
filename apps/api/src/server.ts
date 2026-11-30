@@ -6,7 +6,7 @@ import { createDb } from './db/client';
 import { loadEnv } from './env';
 import { consoleNotifier, telegramNotifier } from './notify';
 import { applyStoredPassword } from './services/admin-password';
-import { adminChatIdsFromEnv, connectBot, connectCourierBot, telegramApi } from './telegram';
+import { adminChatIdsFromEnv, connectBot, connectCourierBot, devCourierBot, telegramApi } from './telegram';
 
 const env = loadEnv();
 const production = env.NODE_ENV === 'production';
@@ -62,7 +62,9 @@ if (env.COURIER_BOT_TOKEN && env.COURIER_BOT_TOKEN === env.TELEGRAM_BOT_TOKEN) {
 }
 const courierBot = env.COURIER_BOT_TOKEN
   ? await connectCourierBot(telegramApi(env.COURIER_BOT_TOKEN, () => botLog), env.COURIER_BOT_TOKEN, env.PUBLIC_BASE_URL, () => botLog)
-  : null;
+  : production
+    ? null
+    : devCourierBot(env.PUBLIC_BASE_URL, () => botLog);
 
 const app = await buildApp({
   db,

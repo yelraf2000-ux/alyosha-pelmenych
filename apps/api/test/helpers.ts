@@ -88,6 +88,9 @@ export async function createTestContext(): Promise<TestContext> {
     sendContactRequest: async (chatId, text, contactButton) => void sent.courier.push({ chatId, text, contactButton }),
     answer: async (_id, text) => void sent.courierAnswers.push(text),
     download: async (fileId) => courierFiles.get(fileId) ?? null,
+    miniAppUrl: 'https://shop.test/courier',
+    // The tests' Telegram signs nothing: `courier:<id>` is that account.
+    verifyInitData: (initData) => (/^courier:\d+$/.test(initData) ? Number(initData.slice(8)) : null),
   };
   const notifier: Notifier = {
     orderPlaced: async (order) => void sent.orders.push(order.publicNumber),
@@ -111,6 +114,7 @@ export async function createTestContext(): Promise<TestContext> {
       },
       edit: async (chatId, messageId, text, keyboard) => void sent.edits.push({ chatId, messageId, text, keyboard }),
       answer: async (_id, text, alert = false) => void sent.answers.push({ text, alert }),
+      verifyInitData: (initData) => (/^admin:-?\d+$/.test(initData) ? Number(initData.slice(6)) : null),
     },
     courierBot,
     uploadsDir,
@@ -122,7 +126,7 @@ export async function createTestContext(): Promise<TestContext> {
 
   async function reset() {
     await db.execute(
-      sql`TRUNCATE order_items, orders, custom_orders, products, settings, admin_password, promo_codes, news_posts, expenses, courier_selfies, couriers RESTART IDENTITY CASCADE`,
+      sql`TRUNCATE order_items, orders, custom_orders, products, settings, admin_password, promo_codes, news_posts, expenses, deliveries, courier_selfies, couriers RESTART IDENTITY CASCADE`,
     );
     await db.execute(sql`ALTER SEQUENCE order_number_seq RESTART WITH 1`);
     await db.execute(sql`ALTER SEQUENCE custom_order_number_seq RESTART WITH 1`);

@@ -334,8 +334,9 @@ What buyers are told is in `apps/api/src/services/buyer-bot.ts`; the admin side 
 ## Couriers
 
 Couriers have a Telegram bot of their own, separate from the shop's, so that they and the buyers
-never meet in one chat. This is the first part of the delivery system: applying and being
-approved. Offering orders, statuses, fees and live location are not built yet.
+never meet in one chat. Two parts are built: applying and being approved, and delivering an order
+(below, "Deliveries"). Live location, levels that limit a new courier, and offering to favourites
+first are not built yet: the level and the star are kept but change nothing.
 
 **Applying.** Anyone may start the delivery bot. It asks six things, one message at a time:
 first name, surname, district (buttons for Yerevan's twelve, or typed), transport (on foot,
@@ -366,6 +367,58 @@ The server refuses to start if both bots are given the same token: the second wo
 the first one's messages.
 
 The bot's wording and the questions are in `apps/api/src/services/couriers.ts`.
+
+## Deliveries
+
+An order with courier delivery gets a «Курьер» block on its page in the admin.
+
+1. **The owner sends it out.** He names the courier's fee, a rough «куда» (a district), and whom
+   to offer it to: every approved courier, or one. He does this once the order is paid: a courier
+   takes no money from the buyer.
+2. **Couriers are told** in the delivery bot: the order's number, the district, the fee and the
+   goods. Not the address and nothing about the buyer. Under the message is «Взять заказ».
+3. **The first to press has it**, in the chat or in the cabinet; everyone after him is told it is
+   taken. Only now does he see the address, the buyer's name and phone, and the comment.
+4. **Before the pickup he may give it back** («Отказаться»): the order is offered again, to
+   everyone. After the pickup he cannot.
+5. **«Забрал заказ».** The buyer gets a four-digit code in the shop's bot, if he follows his
+   order there; if he does not, the owner is asked to pass it on (the code is on the order's page).
+6. **At the door the buyer says the code**, the courier types it and presses «Доставил». The
+   order becomes «Выполнен», which tells the buyer as usual. After five wrong codes the cabinet
+   stops taking them and the owner is told.
+
+The owner can at any point «Отменить доставку» (the courier is told; the order may be sent out
+again) or «Закрыть без кода» (the buyer lost the code, the courier's phone died). Cancelling the
+order calls its courier off; marking it «Выполнен» by hand closes a delivery a courier has taken.
+
+**Money.** The fee is what the owner pays the courier, after delivery. «Курьеры» shows per courier
+how many orders he has brought and «К выплате»; «Выплачено» marks all of it paid and the bot tells
+him the sum. The courier's cabinet shows the same numbers from his side. A courier who has brought
+an order cannot be deleted, only blocked: his deliveries are the shop's history.
+
+### The two mini apps
+
+Both are pages of this site opened inside Telegram, and neither has a password: Telegram signs who
+opened the page with the bot's token, and the server checks that signature on every request.
+
+- **The courier's cabinet** (`/courier`): the «Кабинет» button next to the input field in the
+  delivery bot, and «Открыть кабинет» under its messages. Free orders, the orders he has taken,
+  earnings and history. It opens for approved couriers only; a blocked one is out at his next tap.
+- **The admin** (`/admin`): the «Админка» button next to the input field in the shop's bot, in the
+  owner's own chats (the private ones among `TELEGRAM_CHAT_ID`; a group has no such button). It
+  opens already signed in. This rests on the same trust as the order buttons and `/password`:
+  whoever holds an admin chat's Telegram account runs the shop.
+
+The pages read Telegram's data from the address instead of loading Telegram's script, so the
+site's «own scripts only» policy is unchanged. They work in Telegram's phone and desktop apps.
+Telegram's web version shows mini apps in a frame, which the site forbids; they do not open there.
+
+In development there is no Telegram: without `COURIER_BOT_TOKEN` the server stands in for the
+delivery bot (its messages go to the API log) and `/courier?dev=<telegram id>` opens that
+courier's cabinet. Neither exists in production.
+
+The rules are in `apps/api/src/services/deliveries.ts`, who is told what in
+`apps/api/src/services/delivery-flow.ts`, the cabinet in `apps/web/src/courier/CourierApp.tsx`.
 
 ## Admin password
 

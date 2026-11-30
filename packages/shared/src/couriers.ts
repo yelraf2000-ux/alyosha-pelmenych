@@ -73,6 +73,12 @@ export interface AdminCourier {
   /** The owner's own note. The courier never sees it. */
   ownerNote: string | null;
   hasSelfie: boolean;
+  /** Orders he has brought to buyers. */
+  deliveredCount: number;
+  /** Orders he has taken and not finished. */
+  activeCount: number;
+  /** Fees of delivered orders the owner has not paid him yet. */
+  owedAmd: number;
   createdAt: string;
   approvedAt: string | null;
 }
@@ -91,3 +97,114 @@ export const courierPatchSchema = z
   .partial()
   .refine((patch) => Object.keys(patch).length > 0);
 export type CourierPatch = z.output<typeof courierPatchSchema>;
+
+// ---------- Deliveries ----------
+
+/**
+ * offered: waiting for a courier to take it; accepted: a courier is coming for it;
+ * picked_up: on its way to the buyer; delivered; cancelled (by the owner, or with its order).
+ */
+export const DELIVERY_STATUSES = ['offered', 'accepted', 'picked_up', 'delivered', 'cancelled'] as const;
+export type DeliveryStatus = (typeof DELIVERY_STATUSES)[number];
+
+export const DELIVERY_STATUS_LABELS: Record<DeliveryStatus, string> = {
+  offered: 'Ищем курьера',
+  accepted: 'Курьер едет за заказом',
+  picked_up: 'В пути к покупателю',
+  delivered: 'Доставлен',
+  cancelled: 'Отменена',
+};
+
+/** Wrong codes a courier may enter before only the owner can close the delivery. */
+export const DELIVERY_CODE_ATTEMPTS = 5;
+
+/** A delivery as the owner sees it, on its order's page. */
+export interface AdminDelivery {
+  id: number;
+  orderId: number;
+  orderNumber: string;
+  status: DeliveryStatus;
+  /** What the owner pays the courier for it. */
+  feeAmd: number;
+  /** Where to, roughly: all a courier sees before he takes the order. */
+  area: string | null;
+  /** The buyer tells it to the courier at the door. */
+  code: string;
+  /** Too many wrong codes: only the owner can close it now. */
+  codeLocked: boolean;
+  /** Who took it; null while it is on offer. */
+  courier: { id: number; name: string; phone: string } | null;
+  /** Offered to this courier alone; null: to everyone approved. */
+  onlyCourier: { id: number; name: string } | null;
+  feePaid: boolean;
+  offeredAt: string;
+  acceptedAt: string | null;
+  pickedUpAt: string | null;
+  deliveredAt: string | null;
+}
+
+/** The owner sends an order out: the fee, a rough «where to», and one courier or everyone. */
+export const deliveryOfferSchema = z.object({
+  feeAmd: z.number().int().min(0).max(1_000_000),
+  area: z.string().trim().max(COURIER_DISTRICT_MAX),
+  courierId: z.number().int().positive().nullable(),
+});
+export type DeliveryOfferInput = z.output<typeof deliveryOfferSchema>;
+
+// ---------- The courier's own cabinet (the mini app) ----------
+
+/** An order nobody has taken yet. No address and no buyer: those come after accepting. */
+export interface CourierOffer {
+  id: number;
+  orderNumber: string;
+  feeAmd: number;
+  area: string | null;
+  items: { name: string; qty: number }[];
+  /** Offered to this courier alone. */
+  personal: boolean;
+  offeredAt: string;
+}
+
+/** An order the courier has taken and not finished. */
+export interface CourierJob {
+  id: number;
+  orderNumber: string;
+  status: 'accepted' | 'picked_up';
+  feeAmd: number;
+  area: string | null;
+  items: { name: string; qty: number }[];
+  address: string;
+  customerName: string;
+  customerPhone: string;
+  comment: string | null;
+  /** Wrong codes left before only the shop can close it; 0: locked. */
+  codeAttemptsLeft: number;
+  acceptedAt: string;
+  pickedUpAt: string | null;
+}
+
+export interface CourierPastJob {
+  id: number;
+  orderNumber: string;
+  feeAmd: number;
+  area: string | null;
+  deliveredAt: string;
+  feePaid: boolean;
+}
+
+export interface CourierHome {
+  courier: { firstName: string; lastName: string; level: CourierLevel };
+  /** Where orders are picked up. */
+  pickupAddress: string;
+  shopPhone: string;
+  offers: CourierOffer[];
+  active: CourierJob[];
+  /** The latest finished ones, newest first. */
+  history: CourierPastJob[];
+  totals: { delivered: number; owedAmd: number; paidAmd: number };
+}
+
+export const deliveryCodeSchema = z.object({ code: z.string().trim().regex(/^\d{4}$/) });
+
+/** Why the cabinet will not open for an account. */
+export type CourierAccessError = 'not_registered' | 'pending' | 'blocked';
