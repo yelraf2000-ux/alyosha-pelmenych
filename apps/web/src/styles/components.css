@@ -2416,3 +2416,8 @@ textarea.field__input {
   color: var(--text-muted);
   font-size: 0.875rem;
 }
+
+/* A map only to look at: at checkout, where a click must not open Yandex Maps. */
+.map-frame--still {
+  pointer-events: none;
+}

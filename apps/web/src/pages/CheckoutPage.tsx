@@ -237,7 +237,7 @@ export default function CheckoutPage() {
                 {/* The address as Yandex finds it, so the buyer sees a slip before the courier does. */}
                 {!IS_DEMO && (
                   <>
-                    <YandexMap src={yandexPlaceWidgetUrl(mapAddress)} title={t.checkout.addressMap} />
+                    <YandexMap src={yandexPlaceWidgetUrl(mapAddress)} title={t.checkout.addressMap} still />
                     <p className="field__hint">{mapAddress ? t.checkout.addressMapHint : t.checkout.addressMapEmpty}</p>
                   </>
                 )}
