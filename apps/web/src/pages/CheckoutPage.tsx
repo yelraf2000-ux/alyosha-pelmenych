@@ -3,9 +3,10 @@ import { Link, useNavigate } from 'react-router-dom';
 import { checkPromoCode, IS_DEMO, submitOrder } from '../api';
 import { yandexPlaceWidgetUrl } from '@alyosha/shared';
 import { AddressField } from '../components/AddressField';
+import { AddressMap } from '../components/AddressMap';
 import { Field } from '../components/Field';
 import { useSettledText, YandexMap } from '../components/YandexMap';
-import { YANDEX_SUGGEST_KEY } from '../config';
+import { YANDEX_GEOCODER_KEY, YANDEX_MAPS_KEY, YANDEX_SUGGEST_KEY } from '../config';
 import { t } from '../i18n';
 import { calcDeliveryFee, isDeliveryExtra } from '../lib/delivery';
 import { formatAmd } from '../lib/format';
@@ -73,6 +74,15 @@ export default function CheckoutPage() {
   }, [cartKey]);
 
   if (!settings) return null;
+
+  // Yandex's embeddable map, which only shows the address: what the buyer gets when the
+  // interactive one cannot be loaded.
+  const plainMap = (
+    <>
+      <YandexMap src={yandexPlaceWidgetUrl(mapAddress)} title={t.checkout.addressMap} still />
+      <p className="field__hint">{mapAddress ? t.checkout.addressMapHint : t.checkout.addressMapEmpty}</p>
+    </>
+  );
 
   if (cart.lines.length === 0) {
     return (
@@ -230,17 +240,28 @@ export default function CheckoutPage() {
                   value={address}
                   onChange={setAddress}
                   onPick={setPickedAddress}
+                  quiet={pickedAddress}
                   apiKey={IS_DEMO ? '' : YANDEX_SUGGEST_KEY}
                   hint={YANDEX_SUGGEST_KEY && !IS_DEMO ? t.checkout.addressSuggestHint : t.checkout.addressHint}
                   error={showErrors ? errors.address : null}
                 />
                 {/* The address as Yandex finds it, so the buyer sees a slip before the courier does. */}
-                {!IS_DEMO && (
-                  <>
-                    <YandexMap src={yandexPlaceWidgetUrl(mapAddress)} title={t.checkout.addressMap} />
-                    <p className="field__hint">{mapAddress ? t.checkout.addressMapHint : t.checkout.addressMapEmpty}</p>
-                  </>
-                )}
+                {!IS_DEMO &&
+                  (YANDEX_MAPS_KEY && YANDEX_GEOCODER_KEY ? (
+                    <AddressMap
+                      apiKey={YANDEX_MAPS_KEY}
+                      geocoderKey={YANDEX_GEOCODER_KEY}
+                      address={mapAddress}
+                      onPick={(found) => {
+                        setAddress(found);
+                        setPickedAddress(found);
+                      }}
+                      texts={t.checkout.map}
+                      fallback={plainMap}
+                    />
+                  ) : (
+                    plainMap
+                  ))}
                 <p className="method-note">
                   {deliveryExtra
                     ? `${t.checkout.courierExtra}. ${t.cart.freeFrom(formatAmd(settings.freeDeliveryFromAmd))}`

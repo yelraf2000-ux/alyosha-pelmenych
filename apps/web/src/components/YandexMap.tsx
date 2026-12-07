@@ -5,10 +5,13 @@ import { useEffect, useState } from 'react';
  * Встроить карту». It needs no key and no script of Yandex's in the site: the frame is Yandex's
  * page, and nothing it shows comes back to the shop.
  */
-export function YandexMap({ src, title }: { src: string; title: string }) {
+export function YandexMap({ src, title, still = false }: { src: string; title: string; still?: boolean }) {
   return (
     <iframe
-      className="map-frame"
+      // `still`: a picture to look at. Clicks pass through it, so nothing in it leads the buyer
+      // away to Yandex Maps in the middle of an order; the keyboard does not land in it either.
+      className={still ? 'map-frame map-frame--still' : 'map-frame'}
+      tabIndex={still ? -1 : undefined}
       src={src}
       title={title}
       // The frame may ask for the visitor's place («where am I» on the map); nothing else.

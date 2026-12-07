@@ -2416,3 +2416,44 @@ textarea.field__input {
   color: var(--text-muted);
   font-size: 0.875rem;
 }
+
+/* The interactive map at checkout: the pin, and the row under the map. */
+.address-map__canvas {
+  overflow: hidden;
+  cursor: crosshair;
+}
+
+.address-map__bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin-top: 8px;
+}
+
+.address-map__bar .field__hint {
+  flex: 1 1 220px;
+  margin: 0;
+}
+
+.address-map__note {
+  color: var(--terracotta);
+}
+
+/* Yandex anchors a marker by its top left corner: the pin's tip is moved onto the point. */
+.map-pin {
+  width: 28px;
+  height: 28px;
+  border: 3px solid #fff;
+  border-radius: 50% 50% 50% 0;
+  background: var(--terracotta);
+  box-shadow: var(--shadow-s);
+  transform: translate(-50%, -100%) rotate(-45deg);
+  transform-origin: 50% 100%;
+  cursor: grab;
+}
+
+/* A map only to look at: at checkout, where a click must not open Yandex Maps. */
+.map-frame--still {
+  pointer-events: none;
+}

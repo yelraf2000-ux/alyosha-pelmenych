@@ -50,13 +50,15 @@ interface Props {
   onChange: (value: string) => void;
   /** A suggestion was picked: the address is exact now, and the map may show it at once. */
   onPick?: (value: string) => void;
+  /** An address that came from the map below: exact already, so nothing is suggested for it. */
+  quiet?: string;
   /** The shop's Yandex Geosuggest key; empty: no suggestions. */
   apiKey: string;
   hint?: string;
   error?: string | null;
 }
 
-export function AddressField({ label, value, onChange, onPick, apiKey, hint, error }: Props) {
+export function AddressField({ label, value, onChange, onPick, quiet, apiKey, hint, error }: Props) {
   const id = useId();
   const [suggestions, setSuggestions] = useState<Suggestion[]>([]);
   const [open, setOpen] = useState(false);
@@ -66,7 +68,7 @@ export function AddressField({ label, value, onChange, onPick, apiKey, hint, err
 
   useEffect(() => {
     const text = value.trim();
-    if (!apiKey || text.length < MIN_LENGTH || text === picked.current) {
+    if (!apiKey || text.length < MIN_LENGTH || text === picked.current || text === quiet) {
       setSuggestions([]);
       return;
     }
@@ -84,7 +86,7 @@ export function AddressField({ label, value, onChange, onPick, apiKey, hint, err
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [apiKey, value]);
+  }, [apiKey, value, quiet]);
 
   function pick(suggestion: Suggestion) {
     picked.current = suggestion.title;
