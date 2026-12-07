@@ -1,6 +1,7 @@
-import { formatAmd, ORDER_STATUSES, type AdminOrderSummary, type OrderStatus, type StockShortage } from '@alyosha/shared';
+import { formatAmd, ORDER_STATUSES, yandexRouteUrl, yandexRouteWidgetUrl, type AdminOrderSummary, type OrderStatus, type StockShortage } from '@alyosha/shared';
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { YandexMap } from '../components/YandexMap';
 import { adminApi, ApiError } from './api';
 import { OrderDelivery } from './Delivery';
 import { OrderEditor } from './OrderEditor';
@@ -127,6 +128,9 @@ const ACTIONS: { status: OrderStatus; label: string }[] = [
 export function OrderPage() {
   const id = Number(useParams().id);
   const { data: order, setData, error, reload } = useLoad(() => adminApi.order(id), [id]);
+  // Where the route to the buyer starts. Without it the page simply has no route link.
+  const { data: shop } = useLoad(() => adminApi.settings(), []);
+  const pickupAddress = shop?.pickupAddress.trim() ?? '';
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [shortages, setShortages] = useState<StockShortage[]>([]);
@@ -267,6 +271,16 @@ export function OrderPage() {
       <section className="adm-card">
         <h2>{order.deliveryMethod === 'pickup' ? 'Самовывоз' : 'Доставка курьером'}</h2>
         {order.deliveryAddress && <p className="adm-big">{order.deliveryAddress}</p>}
+        {/* Yandex Maps, in a new tab: the way from the shop to this address, with its kilometres. */}
+        {order.deliveryAddress && order.deliveryMethod === 'courier' && pickupAddress && (
+          <a className="btn" href={yandexRouteUrl(pickupAddress, order.deliveryAddress)} target="_blank" rel="noreferrer">
+            Открыть маршрут в Яндекс Картах
+          </a>
+        )}
+        {/* The same route right here: Yandex's own map in a frame, with its kilometres and minutes. */}
+        {order.deliveryAddress && order.deliveryMethod === 'courier' && pickupAddress && (
+          <YandexMap src={yandexRouteWidgetUrl(pickupAddress, order.deliveryAddress)} title="Маршрут от магазина до покупателя" />
+        )}
       </section>
 
       {order.deliveryMethod === 'courier' && <OrderDelivery order={order} onChanged={setData} />}

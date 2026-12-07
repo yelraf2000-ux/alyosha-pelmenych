@@ -1,7 +1,11 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { checkPromoCode, submitOrder } from '../api';
+import { checkPromoCode, IS_DEMO, submitOrder } from '../api';
+import { yandexPlaceWidgetUrl } from '@alyosha/shared';
+import { AddressField } from '../components/AddressField';
 import { Field } from '../components/Field';
+import { useSettledText, YandexMap } from '../components/YandexMap';
+import { YANDEX_SUGGEST_KEY } from '../config';
 import { t } from '../i18n';
 import { calcDeliveryFee, isDeliveryExtra } from '../lib/delivery';
 import { formatAmd } from '../lib/format';
@@ -24,6 +28,11 @@ export default function CheckoutPage() {
   const [comment, setComment] = useState('');
   const [method, setMethod] = useState<DeliveryMethod>('pickup');
   const [address, setAddress] = useState('');
+  // Found on the map once the buyer stops typing; until then the map shows the city. An address
+  // picked from the suggestions is exact already and goes to the map without the wait.
+  const [pickedAddress, setPickedAddress] = useState('');
+  const settledAddress = useSettledText(address);
+  const mapAddress = pickedAddress && pickedAddress === address.trim() ? pickedAddress : settledAddress;
   const [website, setWebsite] = useState(''); // honeypot
 
   const [showErrors, setShowErrors] = useState(false);
@@ -216,15 +225,22 @@ export default function CheckoutPage() {
               </p>
             ) : (
               <>
-                <Field
+                <AddressField
                   label={t.checkout.address}
                   value={address}
                   onChange={setAddress}
-                  required
-                  autoComplete="street-address"
-                  hint={t.checkout.addressHint}
+                  onPick={setPickedAddress}
+                  apiKey={IS_DEMO ? '' : YANDEX_SUGGEST_KEY}
+                  hint={YANDEX_SUGGEST_KEY && !IS_DEMO ? t.checkout.addressSuggestHint : t.checkout.addressHint}
                   error={showErrors ? errors.address : null}
                 />
+                {/* The address as Yandex finds it, so the buyer sees a slip before the courier does. */}
+                {!IS_DEMO && (
+                  <>
+                    <YandexMap src={yandexPlaceWidgetUrl(mapAddress)} title={t.checkout.addressMap} />
+                    <p className="field__hint">{mapAddress ? t.checkout.addressMapHint : t.checkout.addressMapEmpty}</p>
+                  </>
+                )}
                 <p className="method-note">
                   {deliveryExtra
                     ? `${t.checkout.courierExtra}. ${t.cart.freeFrom(formatAmd(settings.freeDeliveryFromAmd))}`

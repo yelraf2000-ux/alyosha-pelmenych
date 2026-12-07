@@ -254,3 +254,35 @@ export const deliveryCodeSchema = z.object({ code: z.string().trim().regex(/^\d{
 
 /** Why the cabinet will not open for an account. */
 export type CourierAccessError = 'not_registered' | 'pending' | 'blocked';
+
+// ---------- The way there ----------
+
+/** Every address of the shop is in this city; a typed address that does not name it gets it added. */
+const CITY = 'Ереван';
+const NAMES_CITY = /ереван|yerevan|երևան/i;
+
+/**
+ * A link that opens Yandex Maps with the route between two addresses as people typed them, with
+ * its kilometres and minutes. `from: null` leaves the start empty: on a phone Yandex offers
+ * «Моё местоположение» there. It is an ordinary link to Yandex's own site: no key, no API, and
+ * nothing of Yandex's is stored here.
+ */
+const inCity = (address: string) => (NAMES_CITY.test(address) ? address.trim() : `${CITY}, ${address.trim()}`);
+
+export function yandexRouteUrl(from: string | null, to: string): string {
+  return `https://yandex.com/maps/?rtext=${from ? encodeURIComponent(inCity(from)) : ''}~${encodeURIComponent(inCity(to))}&rtt=auto`;
+}
+
+/** Yandex's embeddable map (the page behind «Поделиться → Встроить карту»), shown in a frame. */
+const WIDGET = 'https://yandex.com/map-widget/v1/';
+
+/** The embeddable map with one typed address found on it; with no address yet, the city as a whole. */
+export function yandexPlaceWidgetUrl(address: string): string {
+  if (!address.trim()) return `${WIDGET}?ll=44.5136%2C40.1811&z=12`;
+  return `${WIDGET}?mode=search&text=${encodeURIComponent(inCity(address))}&z=16`;
+}
+
+/** The embeddable map with the route between two typed addresses, its kilometres and minutes. */
+export function yandexRouteWidgetUrl(from: string, to: string): string {
+  return `${WIDGET}?mode=routes&rtext=${encodeURIComponent(inCity(from))}~${encodeURIComponent(inCity(to))}&rtt=auto`;
+}

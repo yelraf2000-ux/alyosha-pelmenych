@@ -515,3 +515,26 @@ describe("Telegram's signature on a mini app", () => {
     expect(verifyInitData(TOKEN, initData, NOW)).toBeNull();
   });
 });
+
+describe('the way there, in Yandex Maps', () => {
+  it('builds a route link from two typed addresses, adding the city where it is missing', async () => {
+    const { yandexRouteUrl } = await import('@alyosha/shared');
+    const url = new URL(yandexRouteUrl('проспект Тигран Мец, 59', ' ул. Абовяна, 1 '));
+    expect(url.origin + url.pathname).toBe('https://yandex.com/maps/');
+    expect(url.searchParams.get('rtext')).toBe('Ереван, проспект Тигран Мец, 59~Ереван, ул. Абовяна, 1');
+    expect(url.searchParams.get('rtt')).toBe('auto');
+    // An address that names the city keeps its own spelling; no start means «from where I am».
+    expect(new URL(yandexRouteUrl(null, 'Yerevan, Abovyan 1')).searchParams.get('rtext')).toBe('~Yerevan, Abovyan 1');
+  });
+
+  it('builds the embeddable maps the same way: one address found, or a route between two', async () => {
+    const { yandexPlaceWidgetUrl, yandexRouteWidgetUrl } = await import('@alyosha/shared');
+    const place = new URL(yandexPlaceWidgetUrl('ул. Абовяна, 1'));
+    expect(place.origin + place.pathname).toBe('https://yandex.com/map-widget/v1/');
+    expect(Object.fromEntries(place.searchParams)).toEqual({ mode: 'search', text: 'Ереван, ул. Абовяна, 1', z: '16' });
+    // Nothing typed yet: the city, not a search for nothing.
+    expect(Object.fromEntries(new URL(yandexPlaceWidgetUrl('  ')).searchParams)).toEqual({ ll: '44.5136,40.1811', z: '12' });
+    const route = new URL(yandexRouteWidgetUrl('Ереван, проспект Тигран Мец, 59', 'ул. Туманяна, 10'));
+    expect(Object.fromEntries(route.searchParams)).toEqual({ mode: 'routes', rtext: 'Ереван, проспект Тигран Мец, 59~Ереван, ул. Туманяна, 10', rtt: 'auto' });
+  });
+});

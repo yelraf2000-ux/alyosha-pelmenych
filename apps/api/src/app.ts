@@ -94,9 +94,12 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
         styleSrc: ["'self'"],
         fontSrc: ["'self'"],
         mediaSrc: ["'self'"],
-        connectSrc: ["'self'"],
+        // Yandex's address suggestions at checkout; the buyer's browser asks for them itself.
+        connectSrc: ["'self'", 'https://suggest-maps.yandex.ru'],
         objectSrc: ["'none'"],
         baseUri: ["'self'"],
+        // Yandex's embeddable map, in a frame: the address at checkout, the route on an order.
+        frameSrc: ['https://yandex.com'],
         formAction: ["'self'"],
         frameAncestors: ["'none'"],
       },

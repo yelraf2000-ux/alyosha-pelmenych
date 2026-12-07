@@ -2371,3 +2371,48 @@ textarea.field__input {
     display: none;
   }
 }
+
+/* Yandex's map in a frame: under the delivery address at checkout, and on an order in the admin. */
+.map-frame {
+  display: block;
+  width: 100%;
+  height: 360px;
+  margin-top: 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-m);
+  background: var(--flour);
+}
+
+/* Addresses offered under the delivery address field as the buyer types. */
+.suggest {
+  margin: 6px 0 0;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-m);
+  background: #fff;
+  box-shadow: var(--shadow-s);
+  list-style: none;
+}
+
+.suggest__item {
+  display: grid;
+  gap: 2px;
+  min-height: 44px;
+  padding: 8px 12px;
+  border-radius: var(--radius-s);
+  cursor: pointer;
+}
+
+.suggest__item:hover,
+.suggest__item--active {
+  background: var(--flour);
+}
+
+.suggest__title {
+  font-weight: 600;
+}
+
+.suggest__sub {
+  color: var(--text-muted);
+  font-size: 0.875rem;
+}
