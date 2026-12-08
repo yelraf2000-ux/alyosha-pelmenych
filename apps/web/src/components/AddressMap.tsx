@@ -46,6 +46,8 @@ function loadYmaps(apiKey: string): Promise<Ymaps3> {
     const script = document.createElement('script');
     script.src = `${SCRIPT}?apikey=${encodeURIComponent(apiKey)}&lang=ru_RU`;
     script.async = true;
+    // The key is restricted to this site: Yandex must be told which site is asking.
+    script.referrerPolicy = 'origin';
     const timer = window.setTimeout(() => reject(new Error('timeout')), LOAD_TIMEOUT_MS);
     script.onerror = () => reject(new Error('blocked'));
     script.onload = () => {

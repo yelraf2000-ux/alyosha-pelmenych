@@ -15,7 +15,7 @@
 		X-Frame-Options "DENY"
 		Referrer-Policy "strict-origin-when-cross-origin"
 		Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=()"
-		Content-Security-Policy "default-src 'self'; img-src 'self' data: blob:; style-src 'self'; font-src 'self'; media-src 'self'; connect-src 'self' https://suggest-maps.yandex.ru; object-src 'none'; frame-src https://yandex.com; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+		Content-Security-Policy "default-src 'self'; script-src 'self' https://api-maps.yandex.ru https://yastatic.net; img-src 'self' data: blob: https://core-renderer-tiles.maps.yandex.net https://yastatic.net; style-src 'self' https://yastatic.net; font-src 'self'; media-src 'self'; connect-src 'self' https://suggest-maps.yandex.ru https://geocode-maps.yandex.ru https://api-maps.yandex.ru https://core-renderer-tiles.maps.yandex.net https://log.api-maps.yandex.ru; worker-src 'self' blob:; object-src 'none'; frame-src https://yandex.com; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
 		-Server
 	}
 

@@ -70,6 +70,25 @@ export interface AppOptions {
   logger?: boolean;
 }
 
+/**
+ * What Yandex's map at checkout loads, and from where; the same list is in deploy/Caddyfile.
+ * The map also asks for `eval` and for a worker from a `data:` address. Neither is allowed: it
+ * then draws itself the plainer way, and works.
+ */
+const YANDEX_MAP = {
+  script: ['https://api-maps.yandex.ru', 'https://yastatic.net'],
+  style: ['https://yastatic.net'],
+  tiles: ['https://core-renderer-tiles.maps.yandex.net', 'https://yastatic.net'],
+  connect: [
+    'https://suggest-maps.yandex.ru',
+    'https://geocode-maps.yandex.ru',
+    'https://api-maps.yandex.ru',
+    'https://core-renderer-tiles.maps.yandex.net',
+    // The map's own usage and error reports to Yandex.
+    'https://log.api-maps.yandex.ru',
+  ],
+};
+
 export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
   const { db, notifier } = options;
   const buyerBot = options.buyerBot ?? null;
@@ -84,18 +103,24 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
   });
 
   await app.register(helmet, {
+    // Other sites are told which site a request comes from, and nothing of the page's address:
+    // the same as deploy/Caddyfile. Yandex's map key is restricted to this site by exactly that.
+    referrerPolicy: { policy: 'strict-origin-when-cross-origin' },
     // The same policy as deploy/Caddyfile. It matters when the API also serves the storefront;
     // for JSON answers it changes nothing.
     contentSecurityPolicy: {
       useDefaults: false,
       directives: {
         defaultSrc: ["'self'"],
-        imgSrc: ["'self'", 'data:', 'blob:'],
-        styleSrc: ["'self'"],
+        // Yandex's interactive map at checkout (JavaScript API v3): its script and the parts
+        // that script loads, its map tiles, and the Geocoder and suggestions it asks.
+        scriptSrc: ["'self'", ...YANDEX_MAP.script],
+        imgSrc: ["'self'", 'data:', 'blob:', ...YANDEX_MAP.tiles],
+        styleSrc: ["'self'", ...YANDEX_MAP.style],
         fontSrc: ["'self'"],
         mediaSrc: ["'self'"],
-        // Yandex's address suggestions at checkout; the buyer's browser asks for them itself.
-        connectSrc: ["'self'", 'https://suggest-maps.yandex.ru'],
+        connectSrc: ["'self'", ...YANDEX_MAP.connect],
+        workerSrc: ["'self'", 'blob:'],
         objectSrc: ["'none'"],
         baseUri: ["'self'"],
         // Yandex's embeddable map, in a frame: the address at checkout, the route on an order.
