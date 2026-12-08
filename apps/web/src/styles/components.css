@@ -2087,26 +2087,25 @@ textarea.field__input {
   font-size: 13px;
 }
 
+/* The studio's own wordmark, in its own colours: «RED» red, «DIGITAL» dark navy. */
 .credit__mark {
-  color: #1a1a1a;
+  color: #1f2235;
   font-size: 16px;
-  font-weight: 400;
+  font-weight: 800;
+  letter-spacing: 0.02em;
   white-space: nowrap;
   transition: color 0.2s;
 }
 
-.credit__mark b {
-  font-weight: 700;
-}
-
-.credit__dot {
-  color: #ffc700;
+.credit__red {
+  color: #e21e2b;
+  font-weight: inherit;
   transition: color 0.2s;
 }
 
 .footer a.credit:hover,
 .footer a.credit:hover .credit__mark,
-.footer a.credit:hover .credit__dot {
+.footer a.credit:hover .credit__red {
   color: var(--terracotta);
 }
 

@@ -115,7 +115,7 @@ function Footer() {
         <a className="credit" href={SITE_CREDIT.url} target="_blank" rel="noopener">
           <span className="credit__label">{t.footer.madeBy}</span>{' '}
           <span className="credit__mark">
-            <b>Rafayel</b> Digital<b className="credit__dot">.</b>
+            <b className="credit__red">RED</b>DIGITAL
           </span>
         </a>
       </div>

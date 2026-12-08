@@ -265,7 +265,7 @@ export const ru = {
   },
 
   footer: {
-    // Before the «Rafayel Digital» wordmark. In English it is «Website by», in Armenian «Կայքը ստեղծել է».
+    // Before the «REDDIGITAL» wordmark. In English it is «Website by», in Armenian «Կայքը ստեղծել է».
     madeBy: 'Сайт создан компанией',
   },
 
