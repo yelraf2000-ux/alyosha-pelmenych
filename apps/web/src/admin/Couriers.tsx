@@ -136,6 +136,12 @@ function CourierCard({
         </div>
       )}
 
+      {courier.status !== 'pending' && (
+        <Link to={`/admin/couriers/${courier.id}`} className="more-link">
+          История заказов и выплат
+        </Link>
+      )}
+
       {courier.status === 'pending' ? (
         <p className="adm-muted">
           Сверьте фото с человеком при первой встрече. После подтверждения бот напишет ему, что он может брать заказы.

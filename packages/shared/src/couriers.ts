@@ -94,6 +94,43 @@ export interface AdminCourier {
   approvedAt: string | null;
 }
 
+/** One order a courier took, in the owner's record of him. An order he gave back is not here: it went on to someone else. */
+export interface CourierHistoryDelivery {
+  id: number;
+  orderId: number;
+  orderNumber: string;
+  status: Exclude<DeliveryStatus, 'offered'>;
+  feeAmd: number;
+  area: string | null;
+  address: string | null;
+  distanceM: number | null;
+  acceptedAt: string;
+  deliveredAt: string | null;
+  cancelledAt: string | null;
+  /** When the owner paid him for it; null: not yet, or there is nothing to pay. */
+  feePaidAt: string | null;
+  /** From taking the order to the buyer's door; null until it is delivered. */
+  minutes: number | null;
+}
+
+/** One press of «Выплачено»: the sum, and the deliveries it covered. */
+export interface CourierPayout {
+  paidAt: string;
+  amountAmd: number;
+  deliveries: { orderId: number; orderNumber: string; feeAmd: number }[];
+}
+
+/** Everything the owner sees about one courier's work and money, newest first. */
+export interface CourierHistory {
+  courier: AdminCourier;
+  deliveries: CourierHistoryDelivery[];
+  payouts: CourierPayout[];
+  owedAmd: number;
+  paidAmd: number;
+  /** By the shop's calendar. */
+  paidThisMonthAmd: number;
+}
+
 /** What the owner may change on a courier; any subset, but not nothing. */
 export const courierPatchSchema = z
   .object({

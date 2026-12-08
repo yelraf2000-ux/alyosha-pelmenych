@@ -6,6 +6,7 @@ import { Logo } from '../components/Logo';
 import '../styles/admin.css';
 import { adminApi, ApiError, setUnauthorizedHandler } from './api';
 import { CategoriesPage } from './Categories';
+import { CourierHistoryPage } from './CourierHistory';
 import { CouriersPage } from './Couriers';
 import { DeliveryPricesPage } from './DeliveryPrices';
 import { CustomOrdersPage } from './CustomOrders';
@@ -221,6 +222,7 @@ export default function AdminApp() {
           <Route path="recipes" element={<CustomOrdersPage />} />
           <Route path="couriers" element={<CouriersPage />} />
           <Route path="couriers/prices" element={<DeliveryPricesPage />} />
+          <Route path="couriers/:id" element={<CourierHistoryPage />} />
           <Route path="products" element={<ProductsPage />} />
           <Route path="products/categories" element={<CategoriesPage />} />
           <Route path="products/new" element={<ProductFormPage />} />

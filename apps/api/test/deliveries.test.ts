@@ -1,4 +1,4 @@
-import { formatAmd, type AdminCourier, type AdminOrder, type CourierHome } from '@alyosha/shared';
+import { formatAmd, type AdminCourier, type AdminOrder, type CourierHistory, type CourierHome } from '@alyosha/shared';
 import { eq } from 'drizzle-orm';
 import type { InjectOptions } from 'fastify';
 import { createHmac } from 'node:crypto';
@@ -640,5 +640,75 @@ describe("the shop's notes for the courier", () => {
     await offer(orderId);
     await asAdmin({ method: 'DELETE', url: `/api/admin/orders/${orderId}/delivery` });
     expect((await addNote(orderId, 'Поздно')).statusCode).toBe(409);
+  });
+});
+
+describe("a courier's history for the owner", () => {
+  const history = async (courierId: number) => (await asAdmin({ url: `/api/admin/couriers/${courierId}/history` })).json() as CourierHistory;
+
+  /** An order Vazgen takes, and brings to the door unless told otherwise. */
+  async function bring(fee: number, deliver = true): Promise<number> {
+    const orderId = await addOrder();
+    await offer(orderId, { feeAmd: fee });
+    const delivery = (await getOrder(orderId)).delivery!;
+    expect((await step(VAZGEN, delivery.id, 'accept')).statusCode).toBe(200);
+    if (deliver) {
+      await step(VAZGEN, delivery.id, 'picked-up');
+      expect((await step(VAZGEN, delivery.id, 'delivered', { code: delivery.code })).statusCode).toBe(200);
+    }
+    return orderId;
+  }
+
+  it('lists the orders he took and groups what he was paid into payouts', async () => {
+    const vazgen = await addCourier(VAZGEN, 'Вазген');
+    await ctx.db.update(couriers).set({ level: 'trusted' }).where(eq(couriers.id, vazgen));
+    expect((await ctx.app.inject({ url: `/api/admin/couriers/${vazgen}/history` })).statusCode).toBe(401);
+    expect((await asAdmin({ url: '/api/admin/couriers/9999/history' })).statusCode).toBe(404);
+
+    const first = await bring(1000);
+    const second = await bring(1500);
+    let seen = await history(vazgen);
+    expect(seen).toMatchObject({ owedAmd: 2500, paidAmd: 0, paidThisMonthAmd: 0, payouts: [] });
+    expect(seen.deliveries.map((one) => [one.orderId, one.status, one.feePaidAt])).toEqual([
+      [second, 'delivered', null],
+      [first, 'delivered', null],
+    ]);
+    expect(seen.deliveries[0]).toMatchObject({ feeAmd: 1500, area: 'Кентрон', address: 'ул. Абовяна, 1, кв. 5', minutes: 0 });
+
+    // The first payout covers both; a later delivery is a payout of its own.
+    expect((await asAdmin({ method: 'POST', url: `/api/admin/couriers/${vazgen}/pay` })).json()).toMatchObject({ paidAmd: 2500 });
+    const third = await bring(800);
+    await asAdmin({ method: 'POST', url: `/api/admin/couriers/${vazgen}/pay` });
+    // One he is still carrying, and one the shop called off: in the list, and owed nothing.
+    const fourth = await bring(700, false);
+    const fifth = await bring(600, false);
+    await asAdmin({ method: 'DELETE', url: `/api/admin/orders/${fifth}/delivery` });
+
+    seen = await history(vazgen);
+    expect(seen).toMatchObject({ owedAmd: 0, paidAmd: 3300, paidThisMonthAmd: 3300 });
+    expect(seen.payouts.map((payout) => [payout.amountAmd, payout.deliveries.map((one) => one.orderId).sort()])).toEqual([
+      [800, [third]],
+      [2500, [first, second].sort()],
+    ]);
+    expect(seen.deliveries.map((one) => [one.orderId, one.status])).toEqual([
+      [fifth, 'cancelled'],
+      [fourth, 'accepted'],
+      [third, 'delivered'],
+      [second, 'delivered'],
+      [first, 'delivered'],
+    ]);
+    expect(seen.courier).toMatchObject({ id: vazgen, deliveredCount: 3 });
+  });
+
+  it('does not hold an order he gave back', async () => {
+    const vazgen = await addCourier(VAZGEN, 'Вазген');
+    const orderId = await addOrder();
+    await offer(orderId);
+    const delivery = (await getOrder(orderId)).delivery!;
+    await step(VAZGEN, delivery.id, 'accept');
+    await step(VAZGEN, delivery.id, 'release');
+    const seen = await history(vazgen);
+    expect(seen.deliveries).toEqual([]);
+    expect(seen.courier.releasedCount).toBe(1);
   });
 });

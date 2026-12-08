@@ -48,6 +48,7 @@ import { categoryExists, createCategory, deleteCategory, listAdminCategories, re
 import type { BuyerBot } from './services/buyer-bot';
 import { getDeliveryPricing, saveDeliveryPricing } from './services/delivery-pricing';
 import type { RoadDistance } from './services/roads';
+import { getCourierHistory } from './services/courier-history';
 import { COURIER_TEXTS, countPendingCouriers, deleteCourier, getCourierSelfie, listCouriers, patchCourier, type CourierBot } from './services/couriers';
 import {
   countNewCustomOrders,
@@ -656,6 +657,13 @@ export async function registerAdminRoutes(app: FastifyInstance, options: AdminRo
         if (removed === 'has_deliveries') return fail(reply, 409, 'has_deliveries');
         if (!removed) return fail(reply, 404, 'not_found');
         return { ok: true };
+      });
+
+      // One courier's record: the orders he took and the payouts he got.
+      admin.get('/couriers/:id/history', async (request, reply) => {
+        const id = idParam(request);
+        const history = id ? await getCourierHistory(db, id) : null;
+        return history ?? fail(reply, 404, 'not_found');
       });
 
       // The owner paid the courier everything he owed him; the courier is told the sum.

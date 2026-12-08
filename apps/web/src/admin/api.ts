@@ -2,6 +2,7 @@
 // so there is no token to keep here: the browser sends the cookie by itself.
 
 import type {
+  CourierHistory,
   AdminDeliveryPricing,
   AdminDeliveryPricingInput,
   AdminCategory,
@@ -193,6 +194,8 @@ export const adminApi = {
   saveDeliveryPricing: (pricing: AdminDeliveryPricingInput) => request<AdminDeliveryPricing>('PUT', '/delivery-pricing', pricing),
 
   couriers: () => request<AdminCourier[]>('GET', '/couriers'),
+  /** The orders one courier took and the payouts he got. */
+  courierHistory: (id: number) => request<CourierHistory>('GET', `/couriers/${id}/history`),
   /** A change of status is told to the courier by the delivery bot; nothing else is. */
   updateCourier: (id: number, patch: CourierPatch) => request<AdminCourier>('PATCH', `/couriers/${id}`, patch),
   /** For good, the selfie with it. */
