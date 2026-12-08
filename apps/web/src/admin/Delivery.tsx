@@ -24,8 +24,13 @@ export function OrderDelivery({ order, onChanged }: { order: AdminOrder; onChang
   const [area, setArea] = useState('');
   const [courierId, setCourierId] = useState('');
   // The shop's words for the courier: written with the offer, and rewritten while he is on his way.
-  const [note, setNote] = useState(delivery?.note ?? '');
+  // Once the order is out, the field is for the next note: the one the courier has is shown above it.
+  const [note, setNote] = useState('');
   const [noteSent, setNoteSent] = useState(false);
+  // The note went out (with the offer, or by itself): the field is free for the next one.
+  useEffect(() => {
+    setNote('');
+  }, [delivery?.id, delivery?.note]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -231,14 +236,30 @@ export function OrderDelivery({ order, onChanged }: { order: AdminOrder; onChang
                 void run(() => adminApi.noteDelivery(order.id, note.trim())).then(() => setNoteSent(true));
               }}
             >
+              {delivery.note && (
+                <p className="adm-note">
+                  <span className="adm-muted">{delivery.courier ? 'Сейчас у курьера:' : 'Курьер увидит, когда возьмёт заказ:'}</span> {delivery.note}{' '}
+                  <button
+                    type="button"
+                    className="link-btn"
+                    disabled={busy}
+                    onClick={() => {
+                      setNoteSent(false);
+                      void run(() => adminApi.noteDelivery(order.id, ''));
+                    }}
+                  >
+                    Убрать
+                  </button>
+                </p>
+              )}
               <label>
-                <span className="field__label">Заметка курьеру от магазина</span>
+                <span className="field__label">{delivery.note ? 'Новая заметка курьеру' : 'Заметка курьеру от магазина'}</span>
                 <textarea
                   className="field__input"
                   rows={2}
                   maxLength={DELIVERY_NOTE_MAX}
                   value={note}
-                  placeholder="Например: покупатель просил позвонить за 5 минут"
+                  placeholder={delivery.note ? 'Новая заметка заменит прежнюю' : 'Например: покупатель просил позвонить за 5 минут'}
                   onChange={(event) => {
                     setNote(event.target.value);
                     setNoteSent(false);
@@ -246,7 +267,7 @@ export function OrderDelivery({ order, onChanged }: { order: AdminOrder; onChang
                 />
               </label>
               <div className="adm-actions">
-                <button type="submit" className="btn" disabled={busy || note.trim() === (delivery.note ?? '')}>
+                <button type="submit" className="btn" disabled={busy || !note.trim() || note.trim() === delivery.note}>
                   {delivery.courier ? 'Отправить курьеру' : 'Сохранить заметку'}
                 </button>
                 {noteSent && !error && (
