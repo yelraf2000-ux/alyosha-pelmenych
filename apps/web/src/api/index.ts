@@ -16,5 +16,7 @@ export const getNews = api.getNews;
 export const getNewsPost = api.getNewsPost;
 export const submitOrder = api.submitOrder;
 export const checkPromoCode = api.checkPromoCode;
+export const getDeliveryPricing = api.getDeliveryPricing;
+export const quoteDelivery = api.quoteDelivery;
 export const submitCustomOrder = api.submitCustomOrder;
 export const resetDemo = mock.resetDemo;

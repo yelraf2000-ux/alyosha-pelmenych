@@ -176,6 +176,13 @@
       "when": 1796727332464,
       "tag": "0024_order_delivery_code",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1796730229811,
+      "tag": "0025_order_delivery_distance",
+      "breakpoints": true
     }
   ]
 }

@@ -1,5 +1,6 @@
 import {
   customOrderSchema,
+  geoPointSchema,
   orderInputSchema,
   promoCheckSchema,
   type Product,
@@ -42,6 +43,8 @@ import {
 import { registerCourierRoutes } from './courier-routes';
 import { courierAppliedText, handleCourierUpdate, type CourierBot } from './services/couriers';
 import { handleCourierLocation, handleTakeButton, type Bots } from './services/delivery-flow';
+import { getDeliveryPricing, quoteDelivery } from './services/delivery-pricing';
+import type { RoadDistance } from './services/roads';
 import { placeCustomOrder } from './services/custom-orders';
 import { evaluatePromo, promoLinesFor } from './services/promo-codes';
 import { getSettings } from './services/settings';
@@ -57,6 +60,11 @@ export interface AppOptions {
   buyerBot?: BuyerBot | null;
   /** The delivery bot, where couriers apply. Without it there is no way to become one. */
   courierBot?: CourierBot | null;
+  /**
+   * Metres by road between two points (services/roads.ts). Without it delivery cannot be priced
+   * by distance, and is priced the old way.
+   */
+  roads?: RoadDistance | null;
   /** Folder for uploaded product photos, served at /uploads. */
   uploadsDir: string;
   /**
@@ -94,6 +102,7 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
   const buyerBot = options.buyerBot ?? null;
   const courierBot = options.courierBot ?? null;
   const bots: Bots = { shop: buyerBot, courier: courierBot };
+  const roads = options.roads ?? null;
   const limits = options.rateLimit ?? true;
 
   const app = Fastify({
@@ -168,6 +177,7 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
     uploadsDir: options.uploadsDir,
     buyerBot,
     courierBot,
+    roads,
     // SPEC §7: login rate limit.
     loginLimit: limit(5, '15 minutes'),
   });
@@ -217,7 +227,7 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
       return { ok: false, error: 'invalid' };
     }
 
-    const result = await placeOrder(db, parsed.data);
+    const result = await placeOrder(db, parsed.data, roads);
     if (!result.ok) {
       reply.code(409);
       return result;
@@ -228,6 +238,23 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
 
     reply.code(201);
     return { ok: true, order: { ...result.order, telegramLink: orderBotLink(buyerBot, result.notifyToken, 'order') } };
+  });
+
+  // The bands and the shop's point: the checkout shows what delivery costs before the order is sent.
+  app.get('/api/delivery-pricing', async () => {
+    const pricing = await getDeliveryPricing(db);
+    return roads ? pricing : { ...pricing, bands: [] };
+  });
+
+  // How far a point on the map is from the shop by road, and what delivery there costs. The
+  // order measures the road again by itself: this answer is only ever shown.
+  app.post('/api/delivery-quote', { config: limit(120) }, async (request, reply) => {
+    const parsed = geoPointSchema.safeParse(request.body);
+    if (!parsed.success) {
+      reply.code(400);
+      return { ok: false, error: 'invalid' };
+    }
+    return quoteDelivery(await getDeliveryPricing(db), roads, parsed.data);
   });
 
   // The checkout asks what a promo code is worth for the cart before the order is sent. The order

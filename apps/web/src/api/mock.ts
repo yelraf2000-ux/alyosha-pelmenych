@@ -1,3 +1,4 @@
+import type { DeliveryPricing, DeliveryQuote, GeoPoint } from '@alyosha/shared';
 // In-browser stand-in for the API, used only by the static demo build (`npm run build:demo`),
 // which can be put on any static host to show the client without a server.
 //
@@ -170,6 +171,15 @@ export async function submitOrder(input: OrderInput): Promise<SubmitOrderResult>
       deliveryCode: null, // nor couriers
     },
   };
+}
+
+/** The demo prices delivery the plain way: it has no roads to measure. */
+export async function getDeliveryPricing(): Promise<DeliveryPricing> {
+  return { pickupPoint: null, bands: [] };
+}
+
+export async function quoteDelivery(_point: GeoPoint): Promise<DeliveryQuote> {
+  return { ok: false, error: 'off' };
 }
 
 /** The demo has no promo codes: the owner makes them in the admin, which the demo does not have. */

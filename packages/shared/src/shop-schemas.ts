@@ -1,6 +1,7 @@
 // Server-side validation of what the storefront sends (SPEC §6).
 
 import { z } from 'zod';
+import { geoPointSchema } from './delivery-pricing';
 import {
   CUSTOM_MAX_GRAMS,
   CUSTOM_MIN_GRAMS,
@@ -54,6 +55,8 @@ export const orderInputSchema = z
     comment: optionalText(500),
     deliveryMethod: z.enum(DELIVERY_METHODS),
     deliveryAddress: optionalText(200),
+    /** Where on the map the buyer put the pin; the shop measures the road to it itself. */
+    deliveryPoint: geoPointSchema.nullish(),
     website: z.string().max(0).optional(),
     items: z
       .array(

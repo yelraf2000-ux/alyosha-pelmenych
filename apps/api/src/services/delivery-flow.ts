@@ -1,6 +1,7 @@
 import {
   FAVOURITES_HEAD_START_MINUTES,
   formatAmd,
+  formatDistance,
   NOVICE_MAX_ORDER_AMD,
   PICKUP_LATE_MINUTES,
   UNCLAIMED_ALERT_MINUTES,
@@ -115,7 +116,9 @@ async function sendOffer(db: Db, bots: Bots, row: DeliveryRow, audience: 'everyo
   const text = [
     offer.personal ? `🛵 <b>Заказ ${offer.orderNumber} для вас</b>` : `🛵 <b>Новый заказ ${offer.orderNumber}</b>`,
     `Куда: ${offer.area ? escape(offer.area) : 'уточняется'}`,
+    ...(offer.distanceM !== null ? [`Расстояние: <b>${formatDistance(offer.distanceM)}</b> от магазина по дороге`] : []),
     `Вознаграждение: <b>${formatAmd(offer.feeAmd)}</b>`,
+    ...(offer.freeForBuyer ? ['Доставка для покупателя бесплатная: вознаграждение платит магазин.'] : []),
     '',
     ...offer.items.map((item) => `• ${escape(item.name)} × ${item.qty}`),
     '',

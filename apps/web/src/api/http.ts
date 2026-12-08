@@ -1,5 +1,6 @@
 // The real API (apps/api). In development Vite proxies /api to it; in production nginx does.
 
+import type { DeliveryPricing, DeliveryQuote, GeoPoint } from '@alyosha/shared';
 import type {
   Category,
   CustomOrderInput,
@@ -67,6 +68,18 @@ export async function checkPromoCode(code: string, items: { productId: number; q
   if (response.status === 400) return { ok: false, error: 'invalid' };
   if (!response.ok) throw new Error(`POST /api/promo-codes/check failed: ${response.status}`);
   return (await response.json()) as PromoCheckResult;
+}
+
+/** The shop's delivery bands; none when delivery is not priced by distance. */
+export function getDeliveryPricing(): Promise<DeliveryPricing> {
+  return get<DeliveryPricing>('/api/delivery-pricing');
+}
+
+/** How far a point is from the shop by road and what delivery there costs. The order measures again. */
+export async function quoteDelivery(point: GeoPoint): Promise<DeliveryQuote> {
+  const response = await post('/api/delivery-quote', point);
+  if (!response.ok) throw new Error(`POST /api/delivery-quote failed: ${response.status}`);
+  return (await response.json()) as DeliveryQuote;
 }
 
 export async function submitOrder(input: OrderInput): Promise<SubmitOrderResult> {

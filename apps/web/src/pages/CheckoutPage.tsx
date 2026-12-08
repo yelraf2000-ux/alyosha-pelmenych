@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { checkPromoCode, IS_DEMO, submitOrder } from '../api';
-import { yandexPlaceWidgetUrl } from '@alyosha/shared';
+import { checkPromoCode, getDeliveryPricing, IS_DEMO, quoteDelivery, submitOrder } from '../api';
+import { pricesByDistance, yandexPlaceWidgetUrl, type DeliveryPricing, type DeliveryQuote, type GeoPoint } from '@alyosha/shared';
 import { AddressField } from '../components/AddressField';
 import { AddressMap } from '../components/AddressMap';
 import { Field } from '../components/Field';
@@ -9,7 +9,7 @@ import { useSettledText, YandexMap } from '../components/YandexMap';
 import { YANDEX_GEOCODER_KEY, YANDEX_MAPS_KEY, YANDEX_SUGGEST_KEY } from '../config';
 import { t } from '../i18n';
 import { calcDeliveryFee, isDeliveryExtra } from '../lib/delivery';
-import { formatAmd } from '../lib/format';
+import { formatAmd, formatDistance } from '../lib/format';
 import { useTitle } from '../lib/useTitle';
 import { normalizePhone, normalizeTelegram, validateName, validatePhone, validateTelegram } from '../lib/validation';
 import { useCart } from '../state/CartContext';
@@ -35,6 +35,29 @@ export default function CheckoutPage() {
   const settledAddress = useSettledText(address);
   const mapAddress = pickedAddress && pickedAddress === address.trim() ? pickedAddress : settledAddress;
   const [website, setWebsite] = useState(''); // honeypot
+
+  // Delivery by distance: the shop's bands, where the buyer's pin stands, and what the shop says
+  // delivery there costs. The order measures the road again; this is what the buyer sees meanwhile.
+  const [pricing, setPricing] = useState<DeliveryPricing | null>(null);
+  const [point, setPoint] = useState<GeoPoint | null>(null);
+  const [quote, setQuote] = useState<DeliveryQuote | 'failed' | null>(null);
+  const [mapFailed, setMapFailed] = useState(false);
+  useEffect(() => {
+    getDeliveryPricing()
+      .then(setPricing)
+      .catch(() => undefined);
+  }, []);
+  useEffect(() => {
+    if (!point) return;
+    let stale = false;
+    setQuote(null);
+    quoteDelivery(point)
+      .then((answer) => !stale && setQuote(answer))
+      .catch(() => !stale && setQuote('failed'));
+    return () => {
+      stale = true;
+    };
+  }, [point?.lat, point?.lng]);
 
   const [showErrors, setShowErrors] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -97,18 +120,30 @@ export default function CheckoutPage() {
     );
   }
 
+  // Priced by distance when the shop has bands and there is a map to put the pin on. A quote
+  // that says `off` (the server has no roads) falls back to the plain price as well.
+  const hasMap = !IS_DEMO && Boolean(YANDEX_MAPS_KEY && YANDEX_GEOCODER_KEY) && !mapFailed;
+  const byDistance = hasMap && pricing !== null && pricesByDistance(pricing) && !(quote && quote !== 'failed' && !quote.ok && quote.error === 'off');
+  const priced = byDistance && method === 'courier';
+  const distance = priced && point && quote && quote !== 'failed' && quote.ok ? quote : null;
+  const tooFar = priced && point !== null && quote !== null && quote !== 'failed' && !quote.ok && quote.error === 'too_far';
+  const freeDelivery = cart.subtotal >= settings.freeDeliveryFromAmd;
+
   const errors = {
     name: validateName(name),
     phone: validatePhone(phone),
     telegram: validateTelegram(telegram),
     address: method === 'courier' && !address.trim() ? t.form.errors.address : null,
+    point: priced && !point ? t.checkout.distancePinNeeded : tooFar ? t.checkout.distanceTooFar : null,
   };
   const hasErrors = Object.values(errors).some(Boolean);
 
-  const deliveryFee = calcDeliveryFee(method, cart.subtotal, settings);
+  const deliveryFee = priced ? (distance && !freeDelivery ? distance.priceAmd : 0) : calcDeliveryFee(method, cart.subtotal, settings);
   // No fixed courier price: delivery is paid separately and is not part of the total.
-  const deliveryExtra = isDeliveryExtra(method, cart.subtotal, settings);
-  const courierExtra = isDeliveryExtra('courier', cart.subtotal, settings);
+  const deliveryExtra = priced ? false : isDeliveryExtra(method, cart.subtotal, settings);
+  const courierExtra = byDistance ? false : isDeliveryExtra('courier', cart.subtotal, settings);
+  // By distance, the price is not known until the pin stands and the shop has answered.
+  const feePending = priced && !distance && !freeDelivery;
   // Free delivery goes by the goods before the discount, as on the server.
   const discount = promo?.discountAmd ?? 0;
   const total = cart.subtotal - discount + deliveryFee;
@@ -156,6 +191,7 @@ export default function CheckoutPage() {
         comment: comment.trim() || null,
         deliveryMethod: method,
         deliveryAddress: method === 'courier' ? address.trim() : null,
+        deliveryPoint: priced ? point : null,
         website,
         items: cartItems(),
         promoCode: promo?.code ?? null,
@@ -180,6 +216,8 @@ export default function CheckoutPage() {
         setPromo(null);
         setPromoError(t.checkout.promoProblems[result.problem]);
         setFailure(t.checkout.promoStopped);
+      } else if (result.error === 'too_far') {
+        setFailure(t.checkout.distanceTooFar);
       } else {
         setFailure(result.error === 'rate_limited' ? t.checkout.rateLimited : t.checkout.failed);
       }
@@ -220,11 +258,15 @@ export default function CheckoutPage() {
                 />
                 <span className="option__title">{t.checkout.courier}</span>
                 <span className="option__note">
-                  {courierExtra
-                    ? t.cart.deliveryExtra
-                    : calcDeliveryFee('courier', cart.subtotal, settings) === 0
+                  {byDistance
+                    ? freeDelivery
                       ? t.cart.free
-                      : formatAmd(settings.courierFeeAmd)}
+                      : t.checkout.byDistanceFrom(formatAmd(Math.min(...pricing!.bands.map((band) => band.priceAmd))))
+                    : courierExtra
+                      ? t.cart.deliveryExtra
+                      : calcDeliveryFee('courier', cart.subtotal, settings) === 0
+                        ? t.cart.free
+                        : formatAmd(settings.courierFeeAmd)}
                 </span>
               </label>
             </div>
@@ -256,20 +298,50 @@ export default function CheckoutPage() {
                         setAddress(found);
                         setPickedAddress(found);
                       }}
+                      onPoint={setPoint}
+                      start={point}
+                      onFailed={() => setMapFailed(true)}
                       texts={t.checkout.map}
                       fallback={plainMap}
                     />
                   ) : (
                     plainMap
                   ))}
-                <p className="method-note">
-                  {deliveryExtra
-                    ? `${t.checkout.courierExtra}. ${t.cart.freeFrom(formatAmd(settings.freeDeliveryFromAmd))}`
-                    : deliveryFee === 0
-                      ? t.checkout.courierFree
-                      : `${t.checkout.courierFee(formatAmd(deliveryFee))}. ${t.cart.freeFrom(formatAmd(settings.freeDeliveryFromAmd))}`}
-                  .
-                </p>
+                {priced ? (
+                  <>
+                    {tooFar || quote === 'failed' || (showErrors && errors.point) ? (
+                      <p className="alert alert--error" role="alert">
+                        {tooFar ? t.checkout.distanceTooFar : quote === 'failed' && point ? t.checkout.distanceFailed : t.checkout.distancePinNeeded}
+                      </p>
+                    ) : (
+                      <p className="method-note" role="status">
+                        {!point
+                          ? t.checkout.distanceAsk
+                          : !distance
+                            ? t.checkout.distanceCounting
+                            : freeDelivery
+                              ? t.checkout.distanceFree(formatDistance(distance.distanceM))
+                              : `${t.checkout.distanceFee(formatDistance(distance.distanceM), formatAmd(distance.priceAmd))}. ${t.cart.freeFrom(formatAmd(settings.freeDeliveryFromAmd))}`}
+                        .
+                      </p>
+                    )}
+                    <p className="muted small">
+                      {t.checkout.distancePinHint} {t.checkout.roadsCredit}
+                      <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">
+                        © OpenStreetMap
+                      </a>
+                    </p>
+                  </>
+                ) : (
+                  <p className="method-note">
+                    {deliveryExtra
+                      ? `${t.checkout.courierExtra}. ${t.cart.freeFrom(formatAmd(settings.freeDeliveryFromAmd))}`
+                      : deliveryFee === 0
+                        ? t.checkout.courierFree
+                        : `${t.checkout.courierFee(formatAmd(deliveryFee))}. ${t.cart.freeFrom(formatAmd(settings.freeDeliveryFromAmd))}`}
+                    .
+                  </p>
+                )}
               </>
             )}
             {settings.deliveryNote && <p className="muted small">{settings.deliveryNote}</p>}
@@ -414,11 +486,11 @@ export default function CheckoutPage() {
             )}
             <div>
               <dt>{method === 'pickup' ? t.cart.pickup : t.cart.delivery}</dt>
-              <dd>{deliveryExtra ? t.cart.deliveryExtra : deliveryFee === 0 ? t.cart.free : formatAmd(deliveryFee)}</dd>
+              <dd>{feePending ? t.checkout.byDistance : deliveryExtra ? t.cart.deliveryExtra : deliveryFee === 0 ? t.cart.free : formatAmd(deliveryFee)}</dd>
             </div>
             <div className="totals__total">
               <dt>{t.cart.total}</dt>
-              <dd>{deliveryExtra ? t.cart.plusDelivery(formatAmd(total)) : formatAmd(total)}</dd>
+              <dd>{deliveryExtra || feePending ? t.cart.plusDelivery(formatAmd(total)) : formatAmd(total)}</dd>
             </div>
           </dl>
 

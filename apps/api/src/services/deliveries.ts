@@ -52,7 +52,10 @@ export function locationOf(courier: CourierRow, now = new Date()): CourierLocati
 }
 
 async function toAdminDelivery(db: Db | Tx, row: DeliveryRow): Promise<AdminDelivery> {
-  const [order] = await db.select({ publicNumber: orders.publicNumber }).from(orders).where(eq(orders.id, row.orderId));
+  const [order] = await db
+    .select({ publicNumber: orders.publicNumber, distanceM: orders.deliveryDistanceM })
+    .from(orders)
+    .where(eq(orders.id, row.orderId));
   const ids = [row.courierId, row.onlyCourierId].filter((id): id is number => id !== null);
   const people = ids.length > 0 ? await db.select().from(couriers).where(inArray(couriers.id, ids)) : [];
   const courier = people.find((person) => person.id === row.courierId);
@@ -64,6 +67,7 @@ async function toAdminDelivery(db: Db | Tx, row: DeliveryRow): Promise<AdminDeli
     status: row.status,
     feeAmd: row.feeAmd,
     area: row.area,
+    distanceM: order?.distanceM ?? null,
     code: row.code,
     codeLocked: row.status === 'picked_up' && row.codeAttempts >= DELIVERY_CODE_ATTEMPTS,
     courier: courier ? { id: courier.id, name: fullName(courier), phone: courier.phone ?? '' } : null,
@@ -130,7 +134,8 @@ export async function offerDelivery(db: Db, orderId: number, input: DeliveryOffe
       .insert(deliveries)
       .values({
         orderId,
-        feeAmd: input.feeAmd,
+        // Priced by distance: the band's price, whatever was typed. Otherwise what the owner named.
+        feeAmd: order.courierFeeAmd ?? input.feeAmd,
         area: input.area || null,
         onlyCourierId: input.courierId,
         widenedAt: input.courierId === null && favourite ? null : new Date(),
@@ -332,18 +337,24 @@ async function itemsOf(db: Db, orderIds: number[]): Promise<Map<number, { name: 
 }
 
 /** What an offer says before anyone took it: no address and nothing about the buyer. */
-export async function describeOffer(db: Db, row: DeliveryRow): Promise<CourierOffer & { goodsAmd: number }> {
-  const [order] = await db.select({ publicNumber: orders.publicNumber, goodsAmd: orders.itemsTotalAmd }).from(orders).where(eq(orders.id, row.orderId));
+export async function describeOffer(db: Db, row: DeliveryRow): Promise<CourierOffer & { goodsAmd: number; freeForBuyer: boolean }> {
+  const [order] = await db
+    .select({ publicNumber: orders.publicNumber, goodsAmd: orders.itemsTotalAmd, distanceM: orders.deliveryDistanceM, buyerPaysAmd: orders.deliveryFeeAmd })
+    .from(orders)
+    .where(eq(orders.id, row.orderId));
   return {
     id: row.id,
     orderNumber: order?.publicNumber ?? '',
     feeAmd: row.feeAmd,
     area: row.area,
+    distanceM: order?.distanceM ?? null,
     items: (await itemsOf(db, [row.orderId])).get(row.orderId) ?? [],
     personal: row.onlyCourierId !== null,
     blocked: null,
     offeredAt: row.offeredAt.toISOString(),
     goodsAmd: order?.goodsAmd ?? 0,
+    // Free delivery for the buyer: the courier's fee is the shop's to pay.
+    freeForBuyer: (order?.buyerPaysAmd ?? 0) === 0 && row.feeAmd > 0,
   };
 }
 
@@ -379,6 +390,7 @@ export async function courierHome(db: Db, courier: CourierRow, settings: Setting
       orderNumber: order.publicNumber,
       feeAmd: delivery.feeAmd,
       area: delivery.area,
+      distanceM: order.deliveryDistanceM,
       items: items.get(order.id) ?? [],
     };
     if (delivery.status === 'offered') {

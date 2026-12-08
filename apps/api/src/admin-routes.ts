@@ -1,6 +1,7 @@
 import {
   categoryNameSchema,
   courierPatchSchema,
+  deliveryPricingSchema,
   deliveryOfferSchema,
   customPriceSchema,
   daysInRange,
@@ -44,6 +45,8 @@ import { deleteOrder, editOrder, getOrder, getOrderStats, getToday, listOrders, 
 import { finishPasswordReset } from './services/admin-password';
 import { categoryExists, createCategory, deleteCategory, listAdminCategories, renameCategory } from './services/categories';
 import type { BuyerBot } from './services/buyer-bot';
+import { getDeliveryPricing, saveDeliveryPricing } from './services/delivery-pricing';
+import type { RoadDistance } from './services/roads';
 import { COURIER_TEXTS, countPendingCouriers, deleteCourier, getCourierSelfie, listCouriers, patchCourier, type CourierBot } from './services/couriers';
 import {
   countNewCustomOrders,
@@ -98,6 +101,8 @@ export interface AdminRoutesOptions {
   buyerBot: BuyerBot | null;
   /** The delivery bot; null when it is not connected. A courier is then told nothing. */
   courierBot: CourierBot | null;
+  /** Metres by road between two points; null: the server has no road data. */
+  roads: RoadDistance | null;
   loginLimit: FastifyContextConfig;
 }
 
@@ -523,6 +528,16 @@ export async function registerAdminRoutes(app: FastifyInstance, options: AdminRo
         const delivery = id ? await getOrderDelivery(db, id) : null;
         if (!id || !delivery || !(await completeByOwnerAndTell(db, bots, delivery.id))) return fail(reply, 409, 'delivery_gone');
         return getOrder(db, id);
+      });
+
+      // The owner's delivery bands and the shop's point on the map. `roadsReady`: whether this
+      // server can measure a road at all; without that the bands price nothing.
+      admin.get('/delivery-pricing', async () => ({ ...(await getDeliveryPricing(db)), roadsReady: options.roads !== null }));
+
+      admin.put('/delivery-pricing', async (request, reply) => {
+        const parsed = deliveryPricingSchema.safeParse(request.body);
+        if (!parsed.success) return fail(reply, 400, 'invalid');
+        return { ...(await saveDeliveryPricing(db, parsed.data)), roadsReady: options.roads !== null };
       });
 
       // Everything on offer or on its way.

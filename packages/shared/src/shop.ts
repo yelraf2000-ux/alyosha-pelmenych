@@ -176,6 +176,8 @@ export interface OrderInput {
   comment: string | null;
   deliveryMethod: DeliveryMethod;
   deliveryAddress: string | null;
+  /** Where the buyer put the pin on the map, when delivery is priced by distance. */
+  deliveryPoint?: { lat: number; lng: number } | null;
   /** Honeypot: real buyers never fill it. */
   website: string;
   items: { productId: number; qty: number }[];
@@ -232,6 +234,8 @@ export type SubmitOrderResult =
   | { ok: false; error: 'insufficient_stock'; shortages: StockShortage[] }
   /** The promo code stopped working between the check and the order (it ran out, say). */
   | { ok: false; error: 'promo'; problem: PromoProblem }
+  /** The address is past the last delivery band, or off the roads the shop knows. */
+  | { ok: false; error: 'too_far' }
   | { ok: false; error: 'invalid' }
   | { ok: false; error: 'rate_limited' };
 

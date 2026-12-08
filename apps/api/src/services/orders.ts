@@ -11,6 +11,8 @@ import type { Db } from '../db/client';
 import { orderItems, orders, products } from '../db/schema';
 import { newNotifyToken } from './buyer-bot';
 import { newDeliveryCode } from './delivery-code';
+import { getDeliveryPricing, quoteDelivery } from './delivery-pricing';
+import type { RoadDistance } from './roads';
 import { evaluatePromo } from './promo-codes';
 import { getSettings } from './settings';
 
@@ -18,7 +20,9 @@ export type PlaceOrderResult =
   /** `notifyToken`: the secret for the order's link to the Telegram bot (the route builds the link). */
   | { ok: true; id: number; order: OrderView; customer: OrderCustomer; notifyToken: string }
   | { ok: false; error: 'insufficient_stock'; shortages: StockShortage[] }
-  | { ok: false; error: 'promo'; problem: PromoProblem };
+  | { ok: false; error: 'promo'; problem: PromoProblem }
+  /** Past the last delivery band, or off the roads the shop knows. */
+  | { ok: false; error: 'too_far' };
 
 export interface OrderCustomer {
   name: string;
@@ -42,7 +46,7 @@ export interface OrderCustomer {
  * taken from it, and the rest of the line is made to order (`preorderQty`). Stock never goes
  * below zero either way. A hidden product can never be ordered.
  */
-export async function placeOrder(db: Db, order: ValidOrder): Promise<PlaceOrderResult> {
+export async function placeOrder(db: Db, order: ValidOrder, roads: RoadDistance | null = null): Promise<PlaceOrderResult> {
   // The same product may come in twice; treat it as one line.
   const wanted = new Map<number, number>();
   for (const item of order.items) {
@@ -54,6 +58,12 @@ export async function placeOrder(db: Db, order: ValidOrder): Promise<PlaceOrderR
     const rows = await tx.select().from(products).where(inArray(products.id, ids)).orderBy(products.id).for('update');
     const byId = new Map(rows.map((row) => [row.id, row]));
     const settings = await getSettings(tx);
+
+    // A place the shop does not deliver to ends the order before any stock moves.
+    if (order.deliveryMethod === 'courier' && order.deliveryPoint) {
+      const reach = quoteDelivery(await getDeliveryPricing(tx), roads, order.deliveryPoint);
+      if (!reach.ok && reach.error === 'too_far') return { ok: false, error: 'too_far' };
+    }
 
     const shortages: StockShortage[] = [];
     for (const id of ids) {
@@ -96,8 +106,19 @@ export async function placeOrder(db: Db, order: ValidOrder): Promise<PlaceOrderR
     const itemsTotalAmd = items.reduce((sum, item) => sum + item.priceAmd * item.qty, 0);
     const discountAmd = promo?.discountAmd ?? 0;
     // Free delivery goes by the goods before the discount: a promo code never costs the buyer it.
-    const deliveryFeeAmd = calcDeliveryFee(order.deliveryMethod, itemsTotalAmd, settings);
-    const deliveryExtra = isDeliveryExtra(order.deliveryMethod, itemsTotalAmd, settings);
+    // By distance when the buyer put a pin on the map and the shop has bands: the server measures
+    // the road itself. Without either, the old way: the fixed fee from the settings, or «+ доставка».
+    const quote =
+      order.deliveryMethod === 'courier' && order.deliveryPoint ? quoteDelivery(await getDeliveryPricing(tx), roads, order.deliveryPoint) : null;
+    const priced = quote?.ok ? quote : null;
+    // The band's price is the courier's in full. The buyer pays it too, unless the order is large
+    // enough for free delivery: then the shop pays the courier.
+    const deliveryFeeAmd = priced
+      ? itemsTotalAmd >= settings.freeDeliveryFromAmd
+        ? 0
+        : priced.priceAmd
+      : calcDeliveryFee(order.deliveryMethod, itemsTotalAmd, settings);
+    const deliveryExtra = priced ? false : isDeliveryExtra(order.deliveryMethod, itemsTotalAmd, settings);
     const totalAmd = itemsTotalAmd - discountAmd + deliveryFeeAmd;
     const deliveryAddress = order.deliveryMethod === 'courier' ? order.deliveryAddress : null;
 
@@ -109,6 +130,10 @@ export async function placeOrder(db: Db, order: ValidOrder): Promise<PlaceOrderR
       .values({
         notifyToken,
         deliveryCode,
+        deliveryLat: priced ? order.deliveryPoint!.lat : null,
+        deliveryLng: priced ? order.deliveryPoint!.lng : null,
+        deliveryDistanceM: priced?.distanceM ?? null,
+        courierFeeAmd: priced?.priceAmd ?? null,
         customerName: order.customerName,
         customerPhone: order.customerPhone,
         customerTelegram: order.customerTelegram,

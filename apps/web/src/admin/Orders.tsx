@@ -1,4 +1,4 @@
-import { formatAmd, ORDER_STATUSES, yandexRouteUrl, yandexRouteWidgetUrl, type AdminOrderSummary, type OrderStatus, type StockShortage } from '@alyosha/shared';
+import { formatAmd, formatDistance, ORDER_STATUSES, yandexRouteUrl, yandexRouteWidgetUrl, type AdminOrderSummary, type OrderStatus, type StockShortage } from '@alyosha/shared';
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { YandexMap } from '../components/YandexMap';
@@ -271,6 +271,13 @@ export function OrderPage() {
       <section className="adm-card">
         <h2>{order.deliveryMethod === 'pickup' ? 'Самовывоз' : 'Доставка курьером'}</h2>
         {order.deliveryAddress && <p className="adm-big">{order.deliveryAddress}</p>}
+        {order.deliveryDistanceM !== null && order.courierFeeAmd !== null && (
+          <p>
+            По дороге от магазина: <strong>{formatDistance(order.deliveryDistanceM)}</strong>. Доставка по тарифу:{' '}
+            <strong>{formatAmd(order.courierFeeAmd)}</strong>
+            {order.deliveryFeeAmd === 0 && ' (для покупателя бесплатно, курьеру платит магазин)'}.
+          </p>
+        )}
         {/* Yandex Maps, in a new tab: the way from the shop to this address, with its kilometres. */}
         {order.deliveryAddress && order.deliveryMethod === 'courier' && pickupAddress && (
           <a className="btn" href={yandexRouteUrl(pickupAddress, order.deliveryAddress)} target="_blank" rel="noreferrer">

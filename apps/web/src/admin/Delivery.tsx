@@ -7,7 +7,7 @@ import {
   type AdminOrder,
 } from '@alyosha/shared';
 import { useEffect, useState, type FormEvent } from 'react';
-import { formatAmd, telHref } from '../lib/format';
+import { formatAmd, formatDistance, telHref } from '../lib/format';
 import { adminApi } from './api';
 import { errorText, formatDateTime, WhereOnMap } from './shared';
 
@@ -24,6 +24,9 @@ export function OrderDelivery({ order, onChanged }: { order: AdminOrder; onChang
   const [courierId, setCourierId] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  // Priced by distance: the fee is the band's, and nobody types it.
+  const bandFee = order.courierFeeAmd;
 
   const offering = !delivery && open;
   useEffect(() => {
@@ -52,9 +55,9 @@ export function OrderDelivery({ order, onChanged }: { order: AdminOrder; onChang
 
   function offer(event: FormEvent) {
     event.preventDefault();
-    if (busy || fee === '') return;
+    if (busy || (bandFee === null && fee === '')) return;
     void run(() =>
-      adminApi.offerDelivery(order.id, { feeAmd: Number(fee), area: area.trim(), courierId: courierId ? Number(courierId) : null }),
+      adminApi.offerDelivery(order.id, { feeAmd: bandFee ?? Number(fee), area: area.trim(), courierId: courierId ? Number(courierId) : null }),
     );
   }
 
@@ -71,17 +74,29 @@ export function OrderDelivery({ order, onChanged }: { order: AdminOrder; onChang
           </p>
         ) : (
           <form className="adm-delivery__form" onSubmit={offer}>
-            <label>
-              <span className="field__label">Вознаграждение курьеру, ֏</span>
-              <input
-                className="field__input"
-                inputMode="numeric"
-                required
-                value={fee}
-                placeholder="Например: 1000"
-                onChange={(event) => setFee(event.target.value.replace(/[^\d]/g, '').slice(0, 7))}
-              />
-            </label>
+            {bandFee !== null ? (
+              <p className="adm-delivery__band">
+                <span className="field__label">Вознаграждение курьеру</span>
+                <strong className="adm-big">{formatAmd(bandFee)}</strong>
+                <span className="adm-muted">
+                  {order.deliveryDistanceM !== null && `${formatDistance(order.deliveryDistanceM)} по дороге от магазина. `}
+                  Цена по вашим тарифам доставки.{' '}
+                  {order.deliveryFeeAmd === 0 ? 'Для покупателя доставка бесплатная: курьеру платит магазин.' : 'Покупатель оплачивает её вместе с заказом.'}
+                </span>
+              </p>
+            ) : (
+              <label>
+                <span className="field__label">Вознаграждение курьеру, ֏</span>
+                <input
+                  className="field__input"
+                  inputMode="numeric"
+                  required
+                  value={fee}
+                  placeholder="Например: 1000"
+                  onChange={(event) => setFee(event.target.value.replace(/[^\d]/g, '').slice(0, 7))}
+                />
+              </label>
+            )}
             <label>
               <span className="field__label">Куда, примерно</span>
               <input
@@ -114,7 +129,7 @@ export function OrderDelivery({ order, onChanged }: { order: AdminOrder; onChang
               увидит только после того, как возьмёт заказ.
             </p>
             <div className="adm-actions">
-              <button type="submit" className="btn btn--primary" disabled={busy || fee === ''}>
+              <button type="submit" className="btn btn--primary" disabled={busy || (bandFee === null && fee === '')}>
                 {busy ? 'Отправляем…' : 'Отправить курьерам'}
               </button>
             </div>

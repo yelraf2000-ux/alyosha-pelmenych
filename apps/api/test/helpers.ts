@@ -15,6 +15,7 @@ import type { Notifier } from '../src/notify';
 import type { Keyboard } from '../src/services/buyer-bot';
 import type { CourierBot } from '../src/services/couriers';
 import type { Bots } from '../src/services/delivery-flow';
+import { straightMetres } from '../src/services/roads';
 import { SETTING_KEYS } from '../src/services/settings';
 
 const NL = String.fromCharCode(10);
@@ -130,6 +131,8 @@ export async function createTestContext(): Promise<TestContext> {
       stopLiveLocation: async (chatId, messageId) => void sent.pins.push({ action: 'stop', chatId, messageId }),
     },
     courierBot,
+    // The tests' city has no streets: the road between two points is the straight line.
+    roads: (from, to) => (Math.abs(to.lat) > 80 ? null : straightMetres(from, to)),
     uploadsDir,
     rateLimit: false,
     logger: false,
@@ -154,6 +157,7 @@ export async function createTestContext(): Promise<TestContext> {
       { key: SETTING_KEYS.customSpices, value: 'Без соли' + NL + 'Паприка' },
       // The tests' shop sells only what it has; the pre-order tests switch this on.
       { key: SETTING_KEYS.preorderEnabled, value: 'false' },
+      // No delivery bands: `TRUNCATE settings` above took them, and delivery is priced the old way.
     ]);
     sent.orders.length = 0;
     sent.customOrders.length = 0;

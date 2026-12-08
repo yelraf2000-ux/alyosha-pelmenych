@@ -159,6 +159,8 @@ export interface AdminDelivery {
   feeAmd: number;
   /** Where to, roughly: all a courier sees before he takes the order. */
   area: string | null;
+  /** Metres by road from the shop; null when the order was not priced by distance. */
+  distanceM: number | null;
   /** The buyer tells it to the courier at the door. */
   code: string;
   /** Too many wrong codes: only the owner can close it now. */
@@ -198,6 +200,8 @@ export interface CourierOffer {
   orderNumber: string;
   feeAmd: number;
   area: string | null;
+  /** Metres by road from the shop to the buyer; null when it was not measured. */
+  distanceM: number | null;
   items: { name: string; qty: number }[];
   /** Offered to this courier alone. */
   personal: boolean;
@@ -216,6 +220,7 @@ export interface CourierJob {
   status: 'accepted' | 'picked_up';
   feeAmd: number;
   area: string | null;
+  distanceM: number | null;
   items: { name: string; qty: number }[];
   address: string;
   customerName: string;

@@ -9,7 +9,7 @@ import {
 } from '@alyosha/shared';
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Logo } from '../components/Logo';
-import { formatAmd, plural, telHref } from '../lib/format';
+import { formatAmd, formatDistance, plural, telHref } from '../lib/format';
 import { telegramInitData, telegramReady } from '../lib/telegram';
 import '../styles/admin.css';
 import '../styles/courier.css';
@@ -104,7 +104,10 @@ function OfferCard({ offer, busy, act }: { offer: CourierOffer; busy: boolean; a
         <strong>{offer.orderNumber}</strong>
         <span className="crr-fee">{formatAmd(offer.feeAmd)}</span>
       </div>
-      <p className="adm-big">{offer.area ?? 'Район уточняется'}</p>
+      <p className="adm-big">
+        {offer.area ?? 'Район уточняется'}
+        {offer.distanceM !== null && ` · ${formatDistance(offer.distanceM)} от магазина`}
+      </p>
       {offer.personal && <p className="crr-flag">Магазин предлагает этот заказ именно вам</p>}
       <Items items={offer.items} />
       {offer.blocked && (

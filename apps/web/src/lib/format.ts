@@ -1,4 +1,4 @@
-export { formatAmd } from '@alyosha/shared';
+export { formatAmd, formatDistance } from '@alyosha/shared';
 
 /** Russian plural: plural(2, ['товар', 'товара', 'товаров']) → "товара". */
 export function plural(n: number, forms: [string, string, string]): string {

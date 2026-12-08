@@ -7,6 +7,7 @@ import { loadEnv } from './env';
 import { consoleNotifier, telegramNotifier } from './notify';
 import { applyStoredPassword } from './services/admin-password';
 import { sweepDeliveries } from './services/delivery-flow';
+import { findRoadsFile, loadRoads } from './services/roads';
 import { adminChatIdsFromEnv, connectBot, connectCourierBot, devCourierBot, telegramApi } from './telegram';
 
 const env = loadEnv();
@@ -67,11 +68,16 @@ const courierBot = env.COURIER_BOT_TOKEN
     ? null
     : devCourierBot(env.PUBLIC_BASE_URL, () => botLog);
 
+// The streets of the city, for pricing delivery by the road to the buyer.
+const roadsFile = findRoadsFile();
+const roads = roadsFile ? loadRoads(roadsFile) : null;
+
 const app = await buildApp({
   db,
   admin,
   buyerBot,
   courierBot,
+  roads,
   corsOrigin: env.PUBLIC_BASE_URL,
   uploadsDir: resolve(env.UPLOADS_DIR),
   webDir: env.WEB_DIST_DIR ? resolve(env.WEB_DIST_DIR) : undefined,
@@ -97,6 +103,9 @@ if (telegram && adminChatIds.length > 0) {
 }
 if (telegram && adminChatIds.length > 0) {
   app.log.info(`Telegram admin chats: ${adminChatIds.length}.`);
+}
+if (!roads) {
+  app.log.warn('No road data (apps/api/data/yerevan-roads.bin): delivery cannot be priced by distance.');
 }
 if (!admin) {
   app.log.warn('ADMIN_PASSWORD_HASH / SESSION_SECRET are not set: the admin panel is switched off.');

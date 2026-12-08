@@ -227,7 +227,11 @@ export function CouriersPage() {
 
   return (
     <>
-      <PageHead title="Курьеры" />
+      <PageHead title="Курьеры">
+        <Link to="/admin/couriers/prices" className="btn">
+          Цены доставки
+        </Link>
+      </PageHead>
       <p className="adm-muted">
         Курьеры сами заполняют анкету в боте доставки: имя, район, транспорт, фото и номер телефона. Здесь вы решаете, кому давать заказы.
       </p>

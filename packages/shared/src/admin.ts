@@ -57,6 +57,10 @@ export interface AdminOrder extends AdminOrderSummary {
   items: { productId: number; name: string; priceAmd: number; qty: number; preorderQty: number }[];
   /** The buyer pressed Start in the shop's bot: status changes reach them in Telegram. */
   telegramLinked: boolean;
+  /** Metres by road from the shop, when delivery was priced by distance; null otherwise. */
+  deliveryDistanceM: number | null;
+  /** What the courier is paid for it, from the band the distance fell in; null: the owner names it. */
+  courierFeeAmd: number | null;
   /** The order's delivery by a courier, unless cancelled; null: none yet, one may be offered. */
   delivery: AdminDelivery | null;
   updatedAt: string;

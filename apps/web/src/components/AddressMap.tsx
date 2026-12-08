@@ -1,3 +1,4 @@
+import type { GeoPoint } from '@alyosha/shared';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 
 // The delivery address on a map the buyer can work with: Yandex's JavaScript API (v3) inside the
@@ -109,12 +110,18 @@ interface Props {
   address: string;
   /** The buyer pointed at a place: this is its address. */
   onPick: (address: string) => void;
+  /** Where the pin now stands, however it got there: a click, a drag, the buyer's location, a typed address. */
+  onPoint?: (point: GeoPoint) => void;
+  /** Where the pin stands when the map opens. */
+  start?: GeoPoint | null;
+  /** Yandex's map could not be loaded, and `fallback` is shown: there will be no pin. */
+  onFailed?: () => void;
   texts: Texts;
   /** Shown instead when Yandex's map cannot be loaded. */
   fallback: ReactNode;
 }
 
-export function AddressMap({ apiKey, geocoderKey, address, onPick, texts, fallback }: Props) {
+export function AddressMap({ apiKey, geocoderKey, address, onPick, onPoint, start, onFailed, texts, fallback }: Props) {
   const container = useRef<HTMLDivElement>(null);
   const map = useRef<YMapInstance | null>(null);
   const marker = useRef<MapEntity | null>(null);
@@ -123,6 +130,11 @@ export function AddressMap({ apiKey, geocoderKey, address, onPick, texts, fallba
   const named = useRef('');
   const pick = useRef(onPick);
   pick.current = onPick;
+  const tellPoint = useRef(onPoint);
+  tellPoint.current = onPoint;
+  const tellFailed = useRef(onFailed);
+  tellFailed.current = onFailed;
+  const startAt = useRef(start);
 
   const [failed, setFailed] = useState(false);
   const [ready, setReady] = useState(false);
@@ -141,6 +153,7 @@ export function AddressMap({ apiKey, geocoderKey, address, onPick, texts, fallba
       map.current.addChild(marker.current);
     }
     if (zoom) map.current.setLocation({ center: point, zoom, duration: 400 });
+    tellPoint.current?.({ lat: point[1], lng: point[0] });
   }
 
   /** The buyer pointed at a place, by a click, a drag or his own location: name it. */
@@ -170,12 +183,15 @@ export function AddressMap({ apiKey, geocoderKey, address, onPick, texts, fallba
         created.addChild(new ymaps.YMapDefaultFeaturesLayer());
         created.addChild(new ymaps.YMapListener({ layer: 'any', onClick: (_object, event) => void pointAtRef.current(event.coordinates) }));
         map.current = created;
+        if (startAt.current) showPin([startAt.current.lng, startAt.current.lat], 15);
         setReady(true);
       })
       .catch(() => {
         // A wrong or unripe key, a blocked script, no network: the plain map instead.
         loading = null;
-        if (!cancelled) setFailed(true);
+        if (cancelled) return;
+        setFailed(true);
+        tellFailed.current?.();
       });
     return () => {
       cancelled = true;

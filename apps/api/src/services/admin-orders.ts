@@ -84,6 +84,8 @@ export async function getOrder(db: Db | Tx, id: number): Promise<AdminOrder | nu
       preorderQty: item.preorderQty,
     })),
     telegramLinked: row.telegramChatId !== null,
+    deliveryDistanceM: row.deliveryDistanceM,
+    courierFeeAmd: row.courierFeeAmd,
     delivery: await getOrderDelivery(db, id),
     updatedAt: row.updatedAt.toISOString(),
   };
@@ -287,8 +289,17 @@ export async function editOrder(db: Db, id: number, input: ValidOrderEdit): Prom
     discountAmd = Math.min(discountAmd, itemsTotalAmd);
 
     const deliveryChanged = !sameGoods || input.deliveryMethod !== order.deliveryMethod;
-    const deliveryFeeAmd = deliveryChanged ? calcDeliveryFee(input.deliveryMethod, itemsTotalAmd, settings) : order.deliveryFeeAmd;
-    const deliveryExtra = deliveryChanged ? isDeliveryExtra(input.deliveryMethod, itemsTotalAmd, settings) : order.deliveryExtra;
+    // An order priced by distance keeps its band while a courier still brings it: the goods may
+    // change which side of the free-delivery threshold it is on, never the road.
+    const byDistance = input.deliveryMethod === 'courier' && order.courierFeeAmd !== null;
+    const deliveryFeeAmd = !deliveryChanged
+      ? order.deliveryFeeAmd
+      : byDistance
+        ? itemsTotalAmd >= settings.freeDeliveryFromAmd
+          ? 0
+          : order.courierFeeAmd!
+        : calcDeliveryFee(input.deliveryMethod, itemsTotalAmd, settings);
+    const deliveryExtra = !deliveryChanged ? order.deliveryExtra : byDistance ? false : isDeliveryExtra(input.deliveryMethod, itemsTotalAmd, settings);
 
     await tx
       .update(orders)
@@ -303,6 +314,8 @@ export async function editOrder(db: Db, id: number, input: ValidOrderEdit): Prom
         discountAmd,
         deliveryFeeAmd,
         deliveryExtra,
+        // Collected by the buyer now: there is no road to it and no courier to pay.
+        ...(input.deliveryMethod === 'pickup' && { deliveryLat: null, deliveryLng: null, deliveryDistanceM: null, courierFeeAmd: null }),
         totalAmd: itemsTotalAmd - discountAmd + deliveryFeeAmd,
         isPreorder: lines.some((line) => line.preorderQty > 0),
         updatedAt: new Date(),

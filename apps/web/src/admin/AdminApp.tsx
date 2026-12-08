@@ -7,6 +7,7 @@ import '../styles/admin.css';
 import { adminApi, ApiError, setUnauthorizedHandler } from './api';
 import { CategoriesPage } from './Categories';
 import { CouriersPage } from './Couriers';
+import { DeliveryPricesPage } from './DeliveryPrices';
 import { CustomOrdersPage } from './CustomOrders';
 import { NewsFormPage, NewsPage } from './News';
 import { OrderPage, OrdersPage } from './Orders';
@@ -219,6 +220,7 @@ export default function AdminApp() {
           <Route path="orders/:id" element={<OrderPage />} />
           <Route path="recipes" element={<CustomOrdersPage />} />
           <Route path="couriers" element={<CouriersPage />} />
+          <Route path="couriers/prices" element={<DeliveryPricesPage />} />
           <Route path="products" element={<ProductsPage />} />
           <Route path="products/categories" element={<CategoriesPage />} />
           <Route path="products/new" element={<ProductFormPage />} />

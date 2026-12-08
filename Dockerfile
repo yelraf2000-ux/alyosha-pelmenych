@@ -51,9 +51,12 @@ RUN npm ci --omit=dev -w @alyosha/api && npm cache clean --force
 
 COPY --from=build /app/apps/api/dist apps/api/dist
 COPY apps/api/drizzle apps/api/drizzle
+# The streets of the city, for pricing delivery by distance (scripts/roads/build.mjs makes the file).
+COPY apps/api/data apps/api/data
 
 ENV PORT=3000 \
     MIGRATIONS_DIR=/app/apps/api/drizzle \
+    ROADS_FILE=/app/apps/api/data/yerevan-roads.bin \
     UPLOADS_DIR=/data/uploads
 
 # Product photos live on a volume mounted here; it must belong to the unprivileged user.

@@ -459,6 +459,21 @@ courier's cabinet. Neither exists in production.
 The rules are in `apps/api/src/services/deliveries.ts`, who is told what in
 `apps/api/src/services/delivery-flow.ts`, the cabinet in `apps/web/src/courier/CourierApp.tsx`.
 
+### Delivery priced by distance
+
+In the admin, «Курьеры» → «Цены доставки»: the shop's point on the map and the bands, «до 3 км —
+800 ֏, до 6 км — 1 200 ֏». At checkout the buyer puts a pin on the map; the server measures the
+road from the shop to it and the band it falls in is the delivery price. The buyer pays it with
+the order (nothing above the free-delivery threshold, when the shop pays), and the courier is
+paid the band's price in full: the order's page shows it and nobody types a fee. Past the last
+band the shop does not deliver. With no bands, or when the buyer's map did not load, delivery is
+priced the old way, from the settings.
+
+The road is measured in the server itself, with no outside service: `apps/api/data/yerevan-roads.bin`
+is the city's streets from OpenStreetMap (© OpenStreetMap contributors, ODbL), read by
+`apps/api/src/services/roads.ts`. To refresh it (new streets): `node scripts/roads/build.mjs`,
+then commit the file. `ROADS_FILE` points the server at it; without the file the bands price nothing.
+
 ## Admin password
 
 The password is never stored, only its hash, so a forgotten one cannot be looked up: a new one
