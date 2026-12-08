@@ -29,7 +29,11 @@ import {
   pinsOf,
   promoteIfEarned,
   releaseDelivery,
-  setDeliveryNote,
+  addDeliveryNote,
+  notesOf,
+  removeDeliveryNote,
+  setNoteMessage,
+  type NoteRow,
   saveCourierLocation,
   savePins,
   type AcceptResult,
@@ -206,19 +210,37 @@ export async function offerAndTell(db: Db, bots: Bots, orderId: number, input: D
   return result;
 }
 
-/** The owner wrote, changed or removed his note: the courier who has the order reads it at once. */
-export async function noteAndTell(db: Db, bots: Bots, id: number, note: string): Promise<void> {
-  const row = await setDeliveryNote(db, id, note);
-  const courier = row ? await courierOf(db, row.courierId) : null;
-  if (!row || !courier) return;
-  const order = await orderOf(db, row);
-  void bots.courier?.send(
-    courier.telegramUserId,
-    row.shopNote
-      ? `📝 <b>${order.publicNumber}</b>, от магазина: ${escape(row.shopNote)}`
-      : `📝 <b>${order.publicNumber}</b>: магазин убрал свою заметку к заказу.`,
-    cabinetKeyboard(bots.courier),
-  );
+/** A note goes to the courier as a message of its own, remembered so that it can be taken back. */
+async function sendNote(db: Db, bots: Bots, courier: CourierRow, orderNumber: string, note: NoteRow): Promise<void> {
+  const messageId = (await bots.courier?.sendNote(courier.telegramUserId, `📝 <b>${orderNumber}</b>, от магазина: ${escape(note.text)}`)) ?? null;
+  await setNoteMessage(db, note.id, messageId);
+}
+
+/** The notes' messages leave the chat of a courier who no longer has the order. */
+async function takeNotesBack(db: Db, bots: Bots, courier: CourierRow, deliveryId: number): Promise<void> {
+  for (const note of await notesOf(db, deliveryId)) {
+    if (note.messageId === null) continue;
+    void bots.courier?.remove(courier.telegramUserId, note.messageId);
+    await setNoteMessage(db, note.id, null);
+  }
+}
+
+/** The owner wrote one more note: the courier who has the order reads it at once. False: the delivery is over, or full of notes. */
+export async function addNoteAndTell(db: Db, bots: Bots, id: number, text: string): Promise<boolean> {
+  const added = await addDeliveryNote(db, id, text);
+  if (!added) return false;
+  const courier = await courierOf(db, added.row.courierId);
+  if (courier) await sendNote(db, bots, courier, (await orderOf(db, added.row)).publicNumber, added.note);
+  return true;
+}
+
+/** The owner took a note away: its message leaves the courier's chat as well. */
+export async function removeNoteAndTell(db: Db, bots: Bots, id: number, noteId: number): Promise<boolean> {
+  const removed = await removeDeliveryNote(db, id, noteId);
+  if (!removed) return false;
+  const courier = await courierOf(db, removed.row.courierId);
+  if (courier && removed.note.messageId !== null) void bots.courier?.remove(courier.telegramUserId, removed.note.messageId);
+  return true;
 }
 
 /** The courier who had the order, if anyone, is told it is off. */
@@ -295,7 +317,7 @@ export async function acceptAndTell(db: Db, bots: Bots, courier: CourierRow, id:
   if (!result.ok) return result;
   const order = await orderOf(db, result.row);
   const settings = await getSettings(db);
-  void bots.courier?.send(
+  await bots.courier?.send(
     courier.telegramUserId,
     [
       `✅ <b>Заказ ${order.publicNumber} ваш.</b>`,
@@ -303,7 +325,6 @@ export async function acceptAndTell(db: Db, bots: Bots, courier: CourierRow, id:
       `Доставить: ${escape(order.deliveryAddress ?? '')}`,
       `Покупатель: ${escape(order.customerName)}, ${escape(order.customerPhone)}`,
       ...(order.comment ? [`Комментарий покупателя: ${escape(order.comment)}`] : []),
-      ...(result.row.shopNote ? [`📝 От магазина: ${escape(result.row.shopNote)}`] : []),
       '',
       'Заказ оплачен: денег с покупателя не берите.',
       'Когда заберёте заказ в магазине, отметьте это в кабинете.',
@@ -312,6 +333,8 @@ export async function acceptAndTell(db: Db, bots: Bots, courier: CourierRow, id:
     ].join('\n'),
     cabinetKeyboard(bots.courier),
   );
+  // What the shop wrote before anyone took the order: each note a message of its own, after the order's.
+  for (const note of await notesOf(db, result.row.id)) await sendNote(db, bots, courier, order.publicNumber, note);
   tellOwner(bots, `🛵 <b>${order.publicNumber}</b>: курьер ${nameOf(courier)} взял заказ и едет за ним.`, order.id);
   return result;
 }
@@ -320,6 +343,7 @@ export async function releaseAndTell(db: Db, bots: Bots, courier: CourierRow, id
   const row = await releaseDelivery(db, courier.id, id);
   if (!row) return false;
   const order = await orderOf(db, row);
+  await takeNotesBack(db, bots, courier, row.id);
   tellOwner(bots, `↩️ <b>${order.publicNumber}</b>: курьер ${nameOf(courier)} отказался от заказа. Он снова предложен курьерам.`, order.id);
   await sendOffer(db, bots, row, 'everyone', courier.id);
   return true;

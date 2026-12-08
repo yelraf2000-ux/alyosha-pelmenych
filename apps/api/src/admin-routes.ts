@@ -78,7 +78,7 @@ import {
 } from './services/products';
 import { changeCustomStatusAndTell, changeOrderStatusAndTell } from './services/order-status';
 import { getOrderDelivery, listLiveDeliveries } from './services/deliveries';
-import { cancelAndTell, completeByOwnerAndTell, noteAndTell, offerAndTell, payAndTell, type Bots } from './services/delivery-flow';
+import { addNoteAndTell, cancelAndTell, completeByOwnerAndTell, offerAndTell, payAndTell, removeNoteAndTell, type Bots } from './services/delivery-flow';
 import { deletePromoCode, listPromoCodes, savePromoCode } from './services/promo-codes';
 import { getSettings, saveSettings } from './services/settings';
 import { deleteProductVideo, InvalidVideoError, MAX_VIDEO_BYTES, saveProductVideo, VideoBusyError } from './services/videos';
@@ -515,14 +515,22 @@ export async function registerAdminRoutes(app: FastifyInstance, options: AdminRo
         return getOrder(db, id);
       });
 
-      // The owner's note for the courier, written or changed while the delivery is under way.
-      admin.put('/orders/:id/delivery/note', async (request, reply) => {
+      // One more note from the owner for the courier, while the delivery is under way.
+      admin.post('/orders/:id/delivery/notes', async (request, reply) => {
         const id = idParam(request);
         const parsed = deliveryNoteSchema.safeParse(request.body);
         if (!parsed.success) return fail(reply, 400, 'invalid');
         const delivery = id ? await getOrderDelivery(db, id) : null;
-        if (!id || !delivery || delivery.status === 'delivered') return fail(reply, 409, 'delivery_gone');
-        await noteAndTell(db, bots, delivery.id, parsed.data.note);
+        if (!id || !delivery || !(await addNoteAndTell(db, bots, delivery.id, parsed.data.note))) return fail(reply, 409, 'delivery_gone');
+        return getOrder(db, id);
+      });
+
+      // Takes a note back: out of the order, and out of the courier's chat with the bot.
+      admin.delete('/orders/:id/delivery/notes/:noteId', async (request, reply) => {
+        const id = idParam(request);
+        const noteId = Number((request.params as { noteId?: string }).noteId);
+        const delivery = id ? await getOrderDelivery(db, id) : null;
+        if (!id || !delivery || !Number.isInteger(noteId) || !(await removeNoteAndTell(db, bots, delivery.id, noteId))) return fail(reply, 409, 'delivery_gone');
         return getOrder(db, id);
       });
 

@@ -52,6 +52,15 @@ export function telegramApi(token: string, log: () => Log) {
     async send(chatId: number, text: string, keyboard?: Keyboard): Promise<void> {
       await call('sendMessage', { chat_id: chatId, text, parse_mode: 'HTML', disable_web_page_preview: true, ...replyMarkup(keyboard) });
     },
+    /** A plain message; the id Telegram gave it, for taking it back later, or null when it did not go. */
+    async sendNote(chatId: number, text: string): Promise<number | null> {
+      const message = await call<{ message_id?: number }>('sendMessage', { chat_id: chatId, text, parse_mode: 'HTML', disable_web_page_preview: true });
+      return message?.message_id ?? null;
+    },
+    /** Takes one of the bot's own messages out of a chat. Telegram allows it for two days. */
+    async remove(chatId: number, messageId: number): Promise<void> {
+      await call('deleteMessage', { chat_id: chatId, message_id: messageId });
+    },
     /** Rewrites a message the bot sent earlier: its text and its buttons. */
     async edit(chatId: number, messageId: number, text: string, keyboard?: Keyboard): Promise<void> {
       await call('editMessageText', {
@@ -220,6 +229,8 @@ export async function connectCourierBot(api: TelegramApi, token: string, publicB
     miniAppUrl,
     verifyInitData: (initData) => verifyInitData(token, initData),
     send: api.send,
+    sendNote: api.sendNote,
+    remove: api.remove,
     sendContactRequest: api.sendContactRequest,
     answer: api.answer,
     download: api.download,
@@ -239,11 +250,18 @@ export async function connectCourierBot(api: TelegramApi, token: string, publicB
  */
 export function devCourierBot(publicBaseUrl: string, log: () => Log): CourierBot {
   const print = async (chatId: number, text: string) => log().info(`[delivery bot → ${chatId}] ${text}`);
+  let lastMessage = 0;
   return {
     username: 'dev_courier_bot',
     webhookSecret: 'dev-courier-webhook',
     miniAppUrl: new URL('/courier', publicBaseUrl).href,
     send: print,
+    sendNote: async (chatId, text) => {
+      lastMessage += 1;
+      log().info(`[delivery bot → ${chatId}, message ${lastMessage}] ${text}`);
+      return lastMessage;
+    },
+    remove: async (chatId, messageId) => log().info(`[delivery bot → ${chatId}] message ${messageId} is taken back`),
     sendContactRequest: print,
     answer: async (_id, text) => log().info(`[delivery bot answer] ${text}`),
     download: async () => null,

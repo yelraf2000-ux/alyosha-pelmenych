@@ -381,8 +381,6 @@ export const deliveries = pgTable(
     feeAmd: integer('fee_amd').notNull(),
     /** Where to, roughly: all a courier sees before he takes the order. */
     area: text('area'),
-    /** What the shop wrote for the courier; he reads it once the order is his. */
-    shopNote: text('shop_note'),
     /** Four digits the buyer tells the courier at the door. */
     code: text('code').notNull(),
     codeAttempts: integer('code_attempts').notNull().default(0),
@@ -416,6 +414,26 @@ export const deliveries = pgTable(
     index('deliveries_courier_idx').on(t.courierId, t.status),
     index('deliveries_status_idx').on(t.status, t.id),
   ],
+);
+
+/**
+ * What the shop wrote to the courier about one delivery. In the delivery bot each note is a
+ * message of its own, so that removing the note here can remove the message there:
+ * `messageId` is that message in the chat of the courier who has the order, null while nobody
+ * has it (or the bot could not send).
+ */
+export const deliveryNotes = pgTable(
+  'delivery_notes',
+  {
+    id: serial('id').primaryKey(),
+    deliveryId: integer('delivery_id')
+      .notNull()
+      .references(() => deliveries.id, { onDelete: 'cascade' }),
+    text: text('text').notNull(),
+    messageId: integer('message_id'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('delivery_notes_delivery_idx').on(t.deliveryId, t.id)],
 );
 
 /**

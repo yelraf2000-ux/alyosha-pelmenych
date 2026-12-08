@@ -1,5 +1,6 @@
 import {
   DELIVERY_CODE_ATTEMPTS,
+  DELIVERY_NOTES_MAX,
   NOVICE_MAX_ORDER_AMD,
   TRUSTED_AFTER_DELIVERIES,
   type AdminDelivery,
@@ -12,7 +13,7 @@ import {
 } from '@alyosha/shared';
 import { and, asc, desc, eq, inArray, isNotNull, isNull, ne, or, sql } from 'drizzle-orm';
 import type { Db, Tx } from '../db/client';
-import { couriers, deliveries, deliveryPoints, orderItems, orders } from '../db/schema';
+import { couriers, deliveries, deliveryPoints, orderItems, orders, deliveryNotes } from '../db/schema';
 import { newDeliveryCode } from './delivery-code';
 
 // Deliveries: an order handed to a courier. This file is the rules and the database; who is told
@@ -68,7 +69,7 @@ async function toAdminDelivery(db: Db | Tx, row: DeliveryRow): Promise<AdminDeli
     feeAmd: row.feeAmd,
     area: row.area,
     distanceM: order?.distanceM ?? null,
-    note: row.shopNote,
+    notes: (await notesOf(db, row.id)).map((note) => ({ id: note.id, text: note.text, createdAt: note.createdAt.toISOString() })),
     code: row.code,
     codeLocked: row.status === 'picked_up' && row.codeAttempts >= DELIVERY_CODE_ATTEMPTS,
     courier: courier ? { id: courier.id, name: fullName(courier), phone: courier.phone ?? '' } : null,
@@ -138,26 +139,49 @@ export async function offerDelivery(db: Db, orderId: number, input: DeliveryOffe
         // Priced by distance: the band's price, whatever was typed. Otherwise what the owner named.
         feeAmd: order.courierFeeAmd ?? input.feeAmd,
         area: input.area || null,
-        shopNote: input.note?.trim() || null,
         onlyCourierId: input.courierId,
         widenedAt: input.courierId === null && favourite ? null : new Date(),
         // The code the buyer saw on the thank-you page; an order from before that has none yet.
         code: order.deliveryCode ?? newDeliveryCode(),
       })
       .returning();
+    const note = input.note?.trim();
+    if (note) await tx.insert(deliveryNotes).values({ deliveryId: row!.id, text: note });
     return { ok: true, delivery: await toAdminDelivery(tx, row!), row: row! };
   });
 }
 
-/** The owner's note for the courier, on a delivery still under way. Null: it is over, or the note is what it was. */
-export async function setDeliveryNote(db: Db, id: number, note: string): Promise<DeliveryRow | null> {
-  const next = note.trim() || null;
-  const [row] = await db
-    .update(deliveries)
-    .set({ shopNote: next })
-    .where(and(eq(deliveries.id, id), isLive, sql`${deliveries.shopNote} is distinct from ${next}`))
+export type NoteRow = typeof deliveryNotes.$inferSelect;
+
+/** The shop's notes on a delivery, oldest first. */
+export async function notesOf(db: Db | Tx, deliveryId: number): Promise<NoteRow[]> {
+  return db.select().from(deliveryNotes).where(eq(deliveryNotes.deliveryId, deliveryId)).orderBy(asc(deliveryNotes.id));
+}
+
+/** One more note on a delivery still under way. Null: it is over, or it has all the notes it can carry. */
+export async function addDeliveryNote(db: Db, id: number, text: string): Promise<{ note: NoteRow; row: DeliveryRow } | null> {
+  return db.transaction(async (tx) => {
+    const [row] = await tx.select().from(deliveries).where(and(eq(deliveries.id, id), isLive)).for('update');
+    if (!row || (await notesOf(tx, id)).length >= DELIVERY_NOTES_MAX) return null;
+    const [note] = await tx.insert(deliveryNotes).values({ deliveryId: id, text: text.trim() }).returning();
+    return { note: note!, row };
+  });
+}
+
+/** Takes a note away, while the delivery is under way. Null: there was no such note to take. */
+export async function removeDeliveryNote(db: Db, id: number, noteId: number): Promise<{ note: NoteRow; row: DeliveryRow } | null> {
+  const [row] = await db.select().from(deliveries).where(and(eq(deliveries.id, id), isLive));
+  if (!row) return null;
+  const [note] = await db
+    .delete(deliveryNotes)
+    .where(and(eq(deliveryNotes.id, noteId), eq(deliveryNotes.deliveryId, id)))
     .returning();
-  return row ?? null;
+  return note ? { note, row } : null;
+}
+
+/** Which message in the courier's chat carries the note; null: none any more. */
+export async function setNoteMessage(db: Db, noteId: number, messageId: number | null): Promise<void> {
+  await db.update(deliveryNotes).set({ messageId }).where(eq(deliveryNotes.id, noteId));
 }
 
 /** The owner calls a delivery off. Null when there is nothing left to call off. */
@@ -417,7 +441,7 @@ export async function courierHome(db: Db, courier: CourierRow, settings: Setting
         customerName: order.customerName,
         customerPhone: order.customerPhone,
         comment: order.comment,
-        shopNote: delivery.shopNote,
+        shopNotes: (await notesOf(db, delivery.id)).map((note) => ({ id: note.id, text: note.text })),
         codeAttemptsLeft: Math.max(0, DELIVERY_CODE_ATTEMPTS - delivery.codeAttempts),
         acceptedAt: (delivery.acceptedAt ?? delivery.offeredAt).toISOString(),
         pickedUpAt: delivery.pickedUpAt?.toISOString() ?? null,

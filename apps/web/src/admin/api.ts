@@ -167,8 +167,10 @@ export const adminApi = {
 
   /** Sends the order out to couriers: to all of them, or to one. */
   offerDelivery: (id: number, input: DeliveryOfferInput) => request<AdminOrder>('POST', `/orders/${id}/delivery`, input),
-  /** The shop's note for the courier; he is told at once when he already has the order. */
-  noteDelivery: (id: number, note: string) => request<AdminOrder>('PUT', `/orders/${id}/delivery/note`, { note }),
+  /** One more note from the shop; the courier who has the order gets it in the bot at once. */
+  addDeliveryNote: (id: number, note: string) => request<AdminOrder>('POST', `/orders/${id}/delivery/notes`, { note }),
+  /** Takes a note back, out of the courier's chat with the bot as well. */
+  removeDeliveryNote: (id: number, noteId: number) => request<AdminOrder>('DELETE', `/orders/${id}/delivery/notes/${noteId}`),
   cancelDelivery: (id: number) => request<AdminOrder>('DELETE', `/orders/${id}/delivery`),
   /** Without the buyer's code; the order becomes «Выполнен». */
   completeDelivery: (id: number) => request<AdminOrder>('POST', `/orders/${id}/delivery/complete`),

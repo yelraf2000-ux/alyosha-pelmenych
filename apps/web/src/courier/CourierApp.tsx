@@ -175,10 +175,19 @@ function JobCard({ job, home, busy, act }: { job: CourierJob; home: CourierHome;
           <span className="adm-muted">Покупатель:</span> «{job.comment}»
         </p>
       )}
-      {job.shopNote && (
-        <p className="crr-shop-note">
-          <strong>От магазина:</strong> {job.shopNote}
-        </p>
+      {job.shopNotes.length > 0 && (
+        <div className="crr-shop-note">
+          <strong>От магазина:</strong>
+          {job.shopNotes.length === 1 ? (
+            ` ${job.shopNotes[0]!.text}`
+          ) : (
+            <ul>
+              {job.shopNotes.map((note) => (
+                <li key={note.id}>{note.text}</li>
+              ))}
+            </ul>
+          )}
+        </div>
       )}
       <Items items={job.items} />
       <p className="crr-paid">Заказ оплачен: денег с покупателя не берите.</p>

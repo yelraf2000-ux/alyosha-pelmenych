@@ -1305,3 +1305,27 @@
   gap: 8px;
   margin: 12px 0;
 }
+
+/* The shop's notes for the courier: one a row, each with its own «Убрать». */
+.adm-notes {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.adm-notes li {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: var(--cream-2, rgba(0, 0, 0, 0.04));
+}
+
+.adm-notes__text {
+  flex: 1;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

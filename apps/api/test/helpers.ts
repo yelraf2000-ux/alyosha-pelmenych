@@ -60,7 +60,9 @@ export interface TestContext {
     edits: { chatId: number; messageId: number; text: string; keyboard?: Keyboard }[];
     answers: { text: string; alert: boolean }[];
     /** What the delivery bot wrote to couriers. `contactButton`: the «share my number» button, null when it was taken away. */
-    courier: { chatId: number; text: string; keyboard?: Keyboard; contactButton?: string | null }[];
+    courier: { chatId: number; text: string; keyboard?: Keyboard; contactButton?: string | null; messageId?: number }[];
+    /** Messages the delivery bot took back out of a chat. */
+    courierRemoved: { chatId: number; messageId: number }[];
     courierAnswers: string[];
     /** The moving map pins of the shop's bot: every one started, moved and stopped. */
     pins: { action: 'start' | 'move' | 'stop'; chatId: number; messageId: number; lat?: number; lng?: number }[];
@@ -85,13 +87,20 @@ export async function createTestContext(): Promise<TestContext> {
   await runMigrations(url);
   const { db, pool } = createDb(url);
 
-  const sent: TestContext['sent'] = { orders: [], customOrders: [], buyer: [], edits: [], answers: [], courier: [], courierAnswers: [], pins: [] };
+  const sent: TestContext['sent'] = { orders: [], customOrders: [], buyer: [], edits: [], answers: [], courier: [], courierRemoved: [], courierAnswers: [], pins: [] };
+  let nextNote = 500;
   let nextPin = 100;
   const courierFiles = new Map<string, Buffer>();
   const courierBot: CourierBot = {
     username: 'test_courier_bot',
     webhookSecret: TEST_COURIER_WEBHOOK_SECRET,
     send: async (chatId, text, keyboard) => void sent.courier.push({ chatId, text, keyboard }),
+    sendNote: async (chatId, text) => {
+      nextNote += 1;
+      sent.courier.push({ chatId, text, messageId: nextNote });
+      return nextNote;
+    },
+    remove: async (chatId, messageId) => void sent.courierRemoved.push({ chatId, messageId }),
     sendContactRequest: async (chatId, text, contactButton) => void sent.courier.push({ chatId, text, contactButton }),
     answer: async (_id, text) => void sent.courierAnswers.push(text),
     download: async (fileId) => courierFiles.get(fileId) ?? null,
@@ -165,6 +174,7 @@ export async function createTestContext(): Promise<TestContext> {
     sent.edits.length = 0;
     sent.answers.length = 0;
     sent.courier.length = 0;
+    sent.courierRemoved.length = 0;
     sent.courierAnswers.length = 0;
     sent.pins.length = 0;
     courierFiles.clear();

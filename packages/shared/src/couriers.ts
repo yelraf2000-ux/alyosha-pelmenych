@@ -161,8 +161,8 @@ export interface AdminDelivery {
   area: string | null;
   /** Metres by road from the shop; null when the order was not priced by distance. */
   distanceM: number | null;
-  /** What the shop wrote for the courier about this order; null: nothing. */
-  note: string | null;
+  /** What the shop wrote for the courier about this order, oldest first. */
+  notes: DeliveryNote[];
   /** The buyer tells it to the courier at the door. */
   code: string;
   /** Too many wrong codes: only the owner can close it now. */
@@ -187,18 +187,27 @@ export interface AdminDelivery {
 }
 
 export const DELIVERY_NOTE_MAX = 300;
+/** How many notes one delivery can carry. */
+export const DELIVERY_NOTES_MAX = 20;
+
+/** Something the shop wrote to the courier about one order. In the bot each is a message of its own. */
+export interface DeliveryNote {
+  id: number;
+  text: string;
+  createdAt: string;
+}
 
 /** The owner sends an order out: the fee, a rough «where to», and one courier or everyone. */
 export const deliveryOfferSchema = z.object({
   feeAmd: z.number().int().min(0).max(1_000_000),
   area: z.string().trim().max(COURIER_DISTRICT_MAX),
   courierId: z.number().int().positive().nullable(),
-  /** The shop's own words for the courier; he reads them once the order is his. */
+  /** The shop's first note for the courier; he reads it once the order is his. */
   note: z.string().trim().max(DELIVERY_NOTE_MAX).default(''),
 });
 
-/** The owner writes, rewrites or removes his note while the delivery is under way. */
-export const deliveryNoteSchema = z.object({ note: z.string().trim().max(DELIVERY_NOTE_MAX) });
+/** One more note from the owner while the delivery is under way. */
+export const deliveryNoteSchema = z.object({ note: z.string().trim().min(1).max(DELIVERY_NOTE_MAX) });
 export type DeliveryOfferInput = z.input<typeof deliveryOfferSchema>;
 
 // ---------- The courier's own cabinet (the mini app) ----------
@@ -235,8 +244,8 @@ export interface CourierJob {
   customerName: string;
   customerPhone: string;
   comment: string | null;
-  /** The shop's own words about this order, apart from the buyer's comment. */
-  shopNote: string | null;
+  /** The shop's own words about this order, apart from the buyer's comment; oldest first. */
+  shopNotes: { id: number; text: string }[];
   /** Wrong codes left before only the shop can close it; 0: locked. */
   codeAttemptsLeft: number;
   acceptedAt: string;

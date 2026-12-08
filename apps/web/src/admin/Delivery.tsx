@@ -1,5 +1,6 @@
 import {
   DELIVERY_NOTE_MAX,
+  DELIVERY_NOTES_MAX,
   DELIVERY_STATUS_LABELS,
   FAVOURITES_HEAD_START_MINUTES,
   PICKUP_LATE_MINUTES,
@@ -30,7 +31,7 @@ export function OrderDelivery({ order, onChanged }: { order: AdminOrder; onChang
   // The note went out (with the offer, or by itself): the field is free for the next one.
   useEffect(() => {
     setNote('');
-  }, [delivery?.id, delivery?.note]);
+  }, [delivery?.id, delivery?.notes.length]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -226,63 +227,69 @@ export function OrderDelivery({ order, onChanged }: { order: AdminOrder; onChang
             </p>
           )}
 
-          {delivery.status !== 'delivered' && (
-            <form
-              className="adm-delivery__note"
-              onSubmit={(event) => {
-                event.preventDefault();
-                if (busy) return;
-                setNoteSent(false);
-                void run(() => adminApi.noteDelivery(order.id, note.trim())).then(() => setNoteSent(true));
-              }}
-            >
-              {delivery.note && (
-                <p className="adm-note">
-                  <span className="adm-muted">{delivery.courier ? 'Сейчас у курьера:' : 'Курьер увидит, когда возьмёт заказ:'}</span> {delivery.note}{' '}
-                  <button
-                    type="button"
-                    className="link-btn"
-                    disabled={busy}
-                    onClick={() => {
-                      setNoteSent(false);
-                      void run(() => adminApi.noteDelivery(order.id, ''));
-                    }}
-                  >
-                    Убрать
-                  </button>
-                </p>
-              )}
-              <label>
-                <span className="field__label">{delivery.note ? 'Новая заметка курьеру' : 'Заметка курьеру от магазина'}</span>
+          <div className="adm-delivery__note">
+            {(delivery.notes.length > 0 || delivery.status !== 'delivered') && <span className="field__label">Заметки курьеру от магазина</span>}
+            {delivery.notes.length > 0 && (
+              <ul className="adm-notes">
+                {delivery.notes.map((item) => (
+                  <li key={item.id}>
+                    <span className="adm-muted">{formatDateTime(item.createdAt)}</span>
+                    <span className="adm-notes__text">{item.text}</span>
+                    {delivery.status !== 'delivered' && (
+                      <button
+                        type="button"
+                        className="link-btn"
+                        disabled={busy}
+                        onClick={() => {
+                          setNoteSent(false);
+                          void run(() => adminApi.removeDeliveryNote(order.id, item.id));
+                        }}
+                      >
+                        Убрать
+                      </button>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+            {delivery.status !== 'delivered' && (
+              <form
+                className="adm-delivery__note"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  if (busy || !note.trim()) return;
+                  setNoteSent(false);
+                  void run(() => adminApi.addDeliveryNote(order.id, note.trim())).then(() => setNoteSent(true));
+                }}
+              >
                 <textarea
                   className="field__input"
                   rows={2}
                   maxLength={DELIVERY_NOTE_MAX}
+                  aria-label="Новая заметка курьеру"
                   value={note}
-                  placeholder={delivery.note ? 'Новая заметка заменит прежнюю' : 'Например: покупатель просил позвонить за 5 минут'}
+                  placeholder="Новая заметка: например, покупатель просил позвонить за 5 минут"
                   onChange={(event) => {
                     setNote(event.target.value);
                     setNoteSent(false);
                   }}
                 />
-              </label>
-              <div className="adm-actions">
-                <button type="submit" className="btn" disabled={busy || !note.trim() || note.trim() === delivery.note}>
-                  {delivery.courier ? 'Отправить курьеру' : 'Сохранить заметку'}
-                </button>
-                {noteSent && !error && (
-                  <span className="adm-muted" role="status">
-                    {delivery.courier ? 'Курьер получил заметку в боте.' : 'Сохранено: курьер увидит её, когда возьмёт заказ.'}
-                  </span>
-                )}
-              </div>
-            </form>
-          )}
-          {delivery.status === 'delivered' && delivery.note && (
-            <p className="adm-note">
-              <span className="adm-muted">Заметка курьеру:</span> {delivery.note}
-            </p>
-          )}
+                <div className="adm-actions">
+                  <button type="submit" className="btn" disabled={busy || !note.trim() || delivery.notes.length >= DELIVERY_NOTES_MAX}>
+                    {delivery.courier ? 'Отправить курьеру' : 'Добавить заметку'}
+                  </button>
+                  {noteSent && !error && (
+                    <span className="adm-muted" role="status">
+                      {delivery.courier ? 'Курьер получил заметку в боте.' : 'Сохранено: курьер получит её, когда возьмёт заказ.'}
+                    </span>
+                  )}
+                </div>
+                <p className="adm-muted">
+                  Каждая заметка приходит курьеру отдельным сообщением в боте. «Убрать» удаляет её и здесь, и в его чате с ботом.
+                </p>
+              </form>
+            )}
+          </div>
 
           {delivery.late && delivery.status === 'accepted' && (
             <p className="alert alert--error" role="alert">

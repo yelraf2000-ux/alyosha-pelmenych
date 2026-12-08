@@ -575,49 +575,70 @@ describe("the courier's code, from the first minute", () => {
   });
 });
 
-describe("the shop's note for the courier", () => {
-  it('is kept from the offer, shown once the order is his, and sent again when it changes', async () => {
+describe("the shop's notes for the courier", () => {
+  const addNote = (orderId: number, note: string) => asAdmin({ method: 'POST', url: `/api/admin/orders/${orderId}/delivery/notes`, payload: { note } });
+  const removeNote = (orderId: number, noteId: number) => asAdmin({ method: 'DELETE', url: `/api/admin/orders/${orderId}/delivery/notes/${noteId}` });
+  const notesTo = (chatId: number) => ctx.sent.courier.filter((message) => message.chatId === chatId && message.messageId !== undefined);
+
+  it('are a list: each a message of its own to the courier who has the order, and taken back with it', async () => {
     await addCourier(VAZGEN, 'Вазген');
     const orderId = await addOrder();
     expect((await offer(orderId, { note: '  Заказ в двух пакетах ' })).statusCode).toBe(200);
     const delivery = (await getOrder(orderId)).delivery!;
-    expect(delivery.note).toBe('Заказ в двух пакетах');
-    // Not in the offer: the note is for whoever takes the order.
+    expect(delivery.notes.map((note) => note.text)).toEqual(['Заказ в двух пакетах']);
+    // Not in the offer: the notes are for whoever takes the order.
     expect(toCourier(VAZGEN).join('\n')).not.toContain('двух пакетах');
 
+    // Written before anyone took it: it waits.
+    expect((await addNote(orderId, 'Заморозка')).statusCode).toBe(200);
+    expect(notesTo(VAZGEN)).toHaveLength(0);
+
     expect((await step(VAZGEN, delivery.id, 'accept')).statusCode).toBe(200);
-    expect(toCourier(VAZGEN).at(-1)).toContain('От магазина: Заказ в двух пакетах');
-    expect((await home(VAZGEN)).active[0]).toMatchObject({ shopNote: 'Заказ в двух пакетах', comment: 'Домофон 5' });
+    expect(notesTo(VAZGEN).map((message) => message.text)).toEqual([
+      expect.stringContaining('от магазина: Заказ в двух пакетах'),
+      expect.stringContaining('от магазина: Заморозка'),
+    ]);
+    expect((await home(VAZGEN)).active[0]).toMatchObject({ shopNotes: [{ text: 'Заказ в двух пакетах' }, { text: 'Заморозка' }], comment: 'Домофон 5' });
 
-    ctx.sent.courier.length = 0;
-    const note = (text: string) => asAdmin({ method: 'PUT', url: `/api/admin/orders/${orderId}/delivery/note`, payload: { note: text } });
-    const changed = await note('Позвони покупателю за 5 минут');
-    expect(changed.statusCode).toBe(200);
-    expect((changed.json() as AdminOrder).delivery!.note).toBe('Позвони покупателю за 5 минут');
-    expect(toCourier(VAZGEN)).toHaveLength(1);
-    expect(toCourier(VAZGEN)[0]).toContain('от магазина: Позвони покупателю за 5 минут');
-    expect((await home(VAZGEN)).active[0]!.shopNote).toBe('Позвони покупателю за 5 минут');
+    // One more on the way: it reaches him at once.
+    const third = await addNote(orderId, 'Позвони покупателю за 5 минут');
+    const notes = (third.json() as AdminOrder).delivery!.notes;
+    expect(notes.map((note) => note.text)).toEqual(['Заказ в двух пакетах', 'Заморозка', 'Позвони покупателю за 5 минут']);
+    expect(notesTo(VAZGEN)).toHaveLength(3);
+    const sentThird = notesTo(VAZGEN)[2]!;
 
-    // The same words again tell him nothing new.
-    await note('Позвони покупателю за 5 минут');
-    expect(toCourier(VAZGEN)).toHaveLength(1);
+    // Removed here, removed in his chat.
+    const removed = await removeNote(orderId, notes[2]!.id);
+    expect((removed.json() as AdminOrder).delivery!.notes).toHaveLength(2);
+    expect(ctx.sent.courierRemoved).toEqual([{ chatId: VAZGEN, messageId: sentThird.messageId }]);
+    expect((await home(VAZGEN)).active[0]!.shopNotes).toHaveLength(2);
+    expect((await removeNote(orderId, notes[2]!.id)).statusCode).toBe(409);
 
-    await note('');
-    expect(toCourier(VAZGEN).at(-1)).toContain('убрал свою заметку');
-    expect((await getOrder(orderId)).delivery!.note).toBeNull();
-    expect((await note('x'.repeat(301))).statusCode).toBe(400);
+    expect((await addNote(orderId, '   ')).statusCode).toBe(400);
+    expect((await addNote(orderId, 'x'.repeat(301))).statusCode).toBe(400);
   });
 
-  it('waits for a courier when written before anyone took the order, and is closed with the delivery', async () => {
+  it('leave the chat of a courier who gave the order up, and go to the next one', async () => {
+    await addCourier(VAZGEN, 'Вазген');
+    await addCourier(ANNA, 'Анна');
+    const orderId = await addOrder();
+    await offer(orderId, { note: 'Заказ в двух пакетах' });
+    const delivery = (await getOrder(orderId)).delivery!;
+    await step(VAZGEN, delivery.id, 'accept');
+    const first = notesTo(VAZGEN)[0]!;
+
+    expect((await step(VAZGEN, delivery.id, 'release')).statusCode).toBe(200);
+    expect(ctx.sent.courierRemoved).toEqual([{ chatId: VAZGEN, messageId: first.messageId }]);
+
+    await step(ANNA, delivery.id, 'accept');
+    expect(notesTo(ANNA).map((message) => message.text)).toEqual([expect.stringContaining('Заказ в двух пакетах')]);
+  });
+
+  it('are closed with the delivery', async () => {
     await addCourier(VAZGEN, 'Вазген');
     const orderId = await addOrder();
     await offer(orderId);
-    ctx.sent.courier.length = 0;
-    const saved = await asAdmin({ method: 'PUT', url: `/api/admin/orders/${orderId}/delivery/note`, payload: { note: 'Заморозка' } });
-    expect((saved.json() as AdminOrder).delivery!.note).toBe('Заморозка');
-    expect(toCourier(VAZGEN)).toHaveLength(0);
-
     await asAdmin({ method: 'DELETE', url: `/api/admin/orders/${orderId}/delivery` });
-    expect((await asAdmin({ method: 'PUT', url: `/api/admin/orders/${orderId}/delivery/note`, payload: { note: 'Поздно' } })).statusCode).toBe(409);
+    expect((await addNote(orderId, 'Поздно')).statusCode).toBe(409);
   });
 });

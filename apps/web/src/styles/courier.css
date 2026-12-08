@@ -150,3 +150,8 @@
   background: var(--cream-2, rgba(0, 0, 0, 0.05));
   white-space: pre-wrap;
 }
+
+.crr-shop-note ul {
+  margin: 6px 0 0;
+  padding-left: 20px;
+}

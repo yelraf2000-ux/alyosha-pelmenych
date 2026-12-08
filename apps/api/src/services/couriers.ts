@@ -27,6 +27,10 @@ export interface CourierBot {
   /** What Telegram must send in X-Telegram-Bot-Api-Secret-Token with every update. */
   webhookSecret: string;
   send: (chatId: number, text: string, keyboard?: Keyboard) => Promise<void>;
+  /** A message that may have to be taken back: the id Telegram gave it, or null when it did not go. */
+  sendNote: (chatId: number, text: string) => Promise<number | null>;
+  /** Takes a message of the bot's own out of the chat. */
+  remove: (chatId: number, messageId: number) => Promise<void>;
   /**
    * A message with one button under the input field that shares the account's phone number;
    * `button: null` takes that button away again.
