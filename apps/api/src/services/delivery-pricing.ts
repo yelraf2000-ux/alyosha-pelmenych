@@ -10,6 +10,7 @@ import { inArray } from 'drizzle-orm';
 import type { Db, Tx } from '../db/client';
 import { settings } from '../db/schema';
 import type { RoadDistance } from './roads';
+import { SETTING_KEYS } from './settings';
 
 // The owner's delivery bands and the shop's point on the map. Kept in the `settings` table under
 // two keys of their own, as JSON: they are a list and a point, not the one-line texts the
@@ -34,11 +35,13 @@ export async function getDeliveryPricing(db: Db | Tx): Promise<DeliveryPricing> 
   }
 }
 
-export async function saveDeliveryPricing(db: Db, pricing: DeliveryPricing): Promise<DeliveryPricing> {
+export async function saveDeliveryPricing(db: Db, pricing: DeliveryPricing & { pickupAddress?: string }): Promise<DeliveryPricing> {
   await db.transaction(async (tx) => {
     for (const [key, value] of [
       [KEYS.pickupPoint, JSON.stringify(pricing.pickupPoint)],
       [KEYS.bands, JSON.stringify(pricing.bands)],
+      // The address the pin stands for: what buyers and couriers read as the place to pick up.
+      ...(pricing.pickupAddress ? ([[SETTING_KEYS.pickupAddress, pricing.pickupAddress]] as const) : []),
     ] as const) {
       await tx.insert(settings).values({ key, value }).onConflictDoUpdate({ target: settings.key, set: { value } });
     }

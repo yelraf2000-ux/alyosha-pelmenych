@@ -46,6 +46,16 @@ export const deliveryPricingSchema = z.object({
     .refine((bands) => bands.every((band, index) => index === 0 || band.uptoKm > bands[index - 1]!.uptoKm)),
 });
 
+/**
+ * What the owner's page saves: the bands and the pin, and with them the address the pin stands
+ * for, so that the two cannot drift apart. Left out, the address stays as it is.
+ */
+export const adminDeliveryPricingSchema = deliveryPricingSchema.extend({ pickupAddress: z.string().trim().min(1).max(200).optional() });
+export type AdminDeliveryPricingInput = z.output<typeof adminDeliveryPricingSchema>;
+
+/** What the owner's page shows. `roadsReady`: the server can measure a road. */
+export type AdminDeliveryPricing = DeliveryPricing & { pickupAddress: string; roadsReady: boolean };
+
 /** Whether delivery is priced by distance at all: it needs a starting point and at least one band. */
 export function pricesByDistance(pricing: DeliveryPricing): boolean {
   return pricing.pickupPoint !== null && pricing.bands.length > 0;

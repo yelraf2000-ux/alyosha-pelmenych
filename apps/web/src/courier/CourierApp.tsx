@@ -97,7 +97,7 @@ function Notice({ title, children }: { title: string; children: ReactNode }) {
 
 type Act = (work: () => Promise<CourierHome>) => Promise<boolean>;
 
-function OfferCard({ offer, busy, act }: { offer: CourierOffer; busy: boolean; act: Act }) {
+function OfferCard({ offer, pickupAddress, busy, act }: { offer: CourierOffer; pickupAddress: string; busy: boolean; act: Act }) {
   return (
     <li className="adm-card crr-card">
       <div className="crr-card__head">
@@ -108,6 +108,14 @@ function OfferCard({ offer, busy, act }: { offer: CourierOffer; busy: boolean; a
         {offer.area ?? 'Район уточняется'}
         {offer.distanceM !== null && ` · ${formatDistance(offer.distanceM)} от магазина`}
       </p>
+      {pickupAddress && (
+        <p className="crr-pickup">
+          <span className="adm-muted">Забрать:</span>{' '}
+          <a href={mapHref(pickupAddress)} target="_blank" rel="noreferrer">
+            {pickupAddress}
+          </a>
+        </p>
+      )}
       {offer.personal && <p className="crr-flag">Магазин предлагает этот заказ именно вам</p>}
       <Items items={offer.items} />
       {offer.blocked && (
@@ -389,7 +397,7 @@ export default function CourierApp() {
           ) : (
             <ul className="adm-list">
               {home.offers.map((offer) => (
-                <OfferCard key={offer.id} offer={offer} busy={busy} act={act} />
+                <OfferCard key={offer.id} offer={offer} pickupAddress={home.pickupAddress} busy={busy} act={act} />
               ))}
             </ul>
           )}

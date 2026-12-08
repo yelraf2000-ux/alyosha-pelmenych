@@ -69,12 +69,35 @@ describe('bandFor', () => {
 describe("the owner's bands", () => {
   it('are kept, and need the owner to be signed in', async () => {
     expect((await ctx.app.inject({ url: '/api/admin/delivery-pricing' })).statusCode).toBe(401);
-    expect((await asAdmin({ url: '/api/admin/delivery-pricing' })).json()).toEqual({ pickupPoint: null, bands: [], roadsReady: true });
+    expect((await asAdmin({ url: '/api/admin/delivery-pricing' })).json()).toEqual({ pickupPoint: null, bands: [], pickupAddress: '', roadsReady: true });
 
     const saved = await savePricing({ pickupPoint: SHOP, bands: BANDS });
     expect(saved.statusCode).toBe(200);
-    expect(saved.json()).toEqual({ pickupPoint: SHOP, bands: BANDS, roadsReady: true });
+    expect(saved.json()).toEqual({ pickupPoint: SHOP, bands: BANDS, pickupAddress: '', roadsReady: true });
     expect((await ctx.app.inject({ url: '/api/delivery-pricing' })).json()).toEqual({ pickupPoint: SHOP, bands: BANDS });
+  });
+
+  it('are saved together with the address the pin stands for, which couriers read in the offer', async () => {
+    const saved = await asAdmin({
+      method: 'PUT',
+      url: '/api/admin/delivery-pricing',
+      payload: { pickupPoint: SHOP, bands: BANDS, pickupAddress: ' Ереван, проспект Тигран Мец, 59 ' },
+    });
+    expect(saved.json()).toMatchObject({ pickupAddress: 'Ереван, проспект Тигран Мец, 59' });
+    expect((await ctx.app.inject({ url: '/api/settings' })).json()).toMatchObject({ pickupAddress: 'Ереван, проспект Тигран Мец, 59' });
+    // Saved without an address, the address stays.
+    await savePricing({ pickupPoint: SHOP, bands: [] });
+    expect((await asAdmin({ url: '/api/admin/delivery-pricing' })).json()).toMatchObject({ pickupAddress: 'Ереван, проспект Тигран Мец, 59' });
+
+    await ctx.db
+      .insert(couriers)
+      .values({ telegramUserId: 501, firstName: 'Вазген', lastName: 'Тестов', district: 'Кентрон', transport: 'bicycle', phone: '+37491000501', status: 'approved' });
+    await order(null);
+    ctx.sent.courier.length = 0;
+    await asAdmin({ method: 'POST', url: `/api/admin/orders/${(await lastOrder()).id}/delivery`, payload: { feeAmd: 1000, area: 'Арабкир', courierId: null } });
+    expect(ctx.sent.courier[0]!.text).toContain('Забрать: Ереван, проспект Тигран Мец, 59');
+    const home = (await ctx.app.inject({ url: '/api/courier/home', headers: { 'x-telegram-init-data': 'courier:501' } })).json() as CourierHome;
+    expect(home.pickupAddress).toBe('Ереван, проспект Тигран Мец, 59');
   });
 
   it('must each reach further than the one before', async () => {

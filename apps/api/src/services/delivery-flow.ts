@@ -118,8 +118,10 @@ async function sendOffer(db: Db, bots: Bots, row: DeliveryRow, audience: 'everyo
     return audience === 'others' ? !courier.isFavourite : true;
   });
 
+  const { pickupAddress } = await getSettings(db);
   const text = [
     offer.personal ? `🛵 <b>Заказ ${offer.orderNumber} для вас</b>` : `🛵 <b>Новый заказ ${offer.orderNumber}</b>`,
+    ...(pickupAddress ? [`Забрать: ${escape(pickupAddress)}`] : []),
     `Куда: ${offer.area ? escape(offer.area) : 'уточняется'}`,
     ...(offer.distanceM !== null ? [`Расстояние: <b>${formatDistance(offer.distanceM)}</b> от магазина по дороге`] : []),
     `Вознаграждение: <b>${formatAmd(offer.feeAmd)}</b>`,

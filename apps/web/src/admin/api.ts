@@ -2,7 +2,8 @@
 // so there is no token to keep here: the browser sends the cookie by itself.
 
 import type {
-  DeliveryPricing,
+  AdminDeliveryPricing,
+  AdminDeliveryPricingInput,
   AdminCategory,
   AdminCourier,
   AdminDelivery,
@@ -188,8 +189,8 @@ export const adminApi = {
     request<AdminCustomOrder>('PUT', `/custom-orders/${id}/price`, { priceAmd }),
 
   /** The delivery bands and the shop's point. `roadsReady`: the server can measure a road. */
-  deliveryPricing: () => request<DeliveryPricing & { roadsReady: boolean }>('GET', '/delivery-pricing'),
-  saveDeliveryPricing: (pricing: DeliveryPricing) => request<DeliveryPricing & { roadsReady: boolean }>('PUT', '/delivery-pricing', pricing),
+  deliveryPricing: () => request<AdminDeliveryPricing>('GET', '/delivery-pricing'),
+  saveDeliveryPricing: (pricing: AdminDeliveryPricingInput) => request<AdminDeliveryPricing>('PUT', '/delivery-pricing', pricing),
 
   couriers: () => request<AdminCourier[]>('GET', '/couriers'),
   /** A change of status is told to the courier by the delivery bot; nothing else is. */

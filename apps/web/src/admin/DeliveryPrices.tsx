@@ -1,7 +1,8 @@
-import { DELIVERY_BANDS_MAX, formatDistance, type DeliveryPricing, type GeoPoint } from '@alyosha/shared';
+import { DELIVERY_BANDS_MAX, formatDistance, type AdminDeliveryPricing, type GeoPoint } from '@alyosha/shared';
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { AddressMap } from '../components/AddressMap';
+import { useSettledText } from '../components/YandexMap';
 import { YANDEX_GEOCODER_KEY, YANDEX_MAPS_KEY } from '../config';
 import { formatAmd } from '../lib/format';
 import { adminApi } from './api';
@@ -16,7 +17,7 @@ interface Row {
 }
 
 const MAP_TEXTS = {
-  hint: 'Нажмите на карту или передвиньте метку туда, откуда курьеры забирают заказы.',
+  hint: 'Напишите адрес выше, нажмите на карту или передвиньте метку туда, откуда курьеры забирают заказы.',
   locate: 'Я сейчас в магазине',
   locating: 'Ищем вас…',
   locateDenied: 'Браузер не разрешил узнать местоположение. Поставьте метку на карте.',
@@ -44,13 +45,24 @@ function problemIn(rows: Row[]): string | null {
 export function DeliveryPricesPage() {
   const { data, error, reload } = useLoad(() => Promise.all([adminApi.deliveryPricing(), adminApi.settings()]), []);
   const [point, setPoint] = useState<GeoPoint | null>(null);
+  // The address and the pin are one thing said twice. Typing the address moves the pin; moving
+  // the pin offers the address it now stands on.
+  const [address, setAddress] = useState('');
+  const [typed, setTyped] = useState('');
+  const typedAddress = useSettledText(typed);
+  const [underPin, setUnderPin] = useState<string | null>(null);
+  const [moved, setMoved] = useState<'address' | 'pin' | null>(null);
   const [rows, setRows] = useState<Row[]>([]);
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
 
-  function show(pricing: DeliveryPricing) {
+  function show(pricing: AdminDeliveryPricing) {
     setPoint(pricing.pickupPoint);
+    setAddress(pricing.pickupAddress);
+    setTyped('');
+    setUnderPin(null);
+    setMoved(null);
     setRows(pricing.bands.map((band) => ({ uptoKm: String(band.uptoKm).replace('.', ','), priceAmd: String(band.priceAmd) })));
   }
   useEffect(() => {
@@ -59,6 +71,7 @@ export function DeliveryPricesPage() {
 
   if (!data) return <LoadState error={error} onRetry={reload} />;
   const [stored, settings] = data;
+  const addressChanged = address.trim() !== stored.pickupAddress;
 
   function change(index: number, patch: Partial<Row>) {
     setSaved(false);
@@ -67,12 +80,15 @@ export function DeliveryPricesPage() {
 
   async function save(event: FormEvent) {
     event.preventDefault();
-    const wrong = problemIn(rows) ?? (rows.length > 0 && !point ? 'Поставьте на карте метку магазина: от неё считается расстояние.' : null);
+    const wrong =
+      problemIn(rows) ??
+      (!address.trim() ? 'Напишите адрес, откуда курьеры забирают заказы.' : null) ??
+      (rows.length > 0 && !point ? 'Поставьте на карте метку магазина: от неё считается расстояние.' : null);
     setProblem(wrong);
     if (wrong || busy) return;
     setBusy(true);
     try {
-      show(await adminApi.saveDeliveryPricing({ pickupPoint: point, bands: rows.map((row) => ({ uptoKm: km(row.uptoKm), priceAmd: Number(row.priceAmd) })) }));
+      show(await adminApi.saveDeliveryPricing({ pickupAddress: address.trim(), pickupPoint: point, bands: rows.map((row) => ({ uptoKm: km(row.uptoKm), priceAmd: Number(row.priceAmd) })) }));
       setSaved(true);
     } catch (reason) {
       setProblem(errorText(reason));
@@ -105,15 +121,37 @@ export function DeliveryPricesPage() {
       <form onSubmit={save}>
         <section className="adm-card">
           <h2>Откуда везём</h2>
-          <p className="adm-muted">Адрес самовывоза: {settings.pickupAddress || 'не указан'}. Проверьте, что метка стоит на магазине.</p>
+          <label>
+            <span className="field__label">Адрес, откуда курьеры забирают заказы</span>
+            <input
+              className="field__input"
+              maxLength={200}
+              value={address}
+              placeholder="Ереван, улица, дом"
+              onChange={(event) => {
+                setAddress(event.target.value);
+                setTyped(event.target.value);
+                setMoved('address');
+                setSaved(false);
+              }}
+            />
+          </label>
+          <p className="adm-muted">
+            Это же адрес самовывоза на сайте. Курьер видит его в предложении заказа, а от метки на карте считается расстояние до
+            покупателя.
+          </p>
           {YANDEX_MAPS_KEY && YANDEX_GEOCODER_KEY ? (
             <AddressMap
               apiKey={YANDEX_MAPS_KEY}
               geocoderKey={YANDEX_GEOCODER_KEY}
               // No point yet: the map looks the shop's address up by itself.
-              address={stored.pickupPoint ? '' : settings.pickupAddress}
+              address={typedAddress || (stored.pickupPoint ? '' : stored.pickupAddress)}
               start={stored.pickupPoint}
-              onPick={() => undefined}
+              onPick={(found) => {
+                // A click or a drag: the pin was moved by hand, and this is the address under it.
+                setUnderPin(found);
+                setMoved('pin');
+              }}
               onPoint={(next) => {
                 setPoint(next);
                 setSaved(false);
@@ -124,7 +162,28 @@ export function DeliveryPricesPage() {
           ) : (
             <p className="alert alert--error">Карта не настроена.</p>
           )}
-          <p className="adm-muted">{point ? 'Метка стоит.' : 'Метки пока нет.'}</p>
+          {moved === 'pin' && underPin && !address.includes(underPin) ? (
+            <p className="alert" role="status">
+              Метка теперь стоит на адресе «{underPin}», а в поле выше написан другой.{' '}
+              <button
+                type="button"
+                className="link-btn"
+                onClick={() => {
+                  setAddress(`Ереван, ${underPin}`);
+                  setMoved(null);
+                  setSaved(false);
+                }}
+              >
+                Подставить этот адрес
+              </button>
+            </p>
+          ) : moved === 'address' && addressChanged ? (
+            <p className="alert" role="status">
+              Адрес изменён: проверьте, что метка на карте переехала на новое место. Если нет, поставьте её сами.
+            </p>
+          ) : (
+            <p className="adm-muted">{point ? 'Метка стоит.' : 'Метки пока нет.'}</p>
+          )}
         </section>
 
         <section className="adm-card">

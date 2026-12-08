@@ -1,7 +1,7 @@
 import {
   categoryNameSchema,
   courierPatchSchema,
-  deliveryPricingSchema,
+  adminDeliveryPricingSchema,
   deliveryOfferSchema,
   deliveryNoteSchema,
   customPriceSchema,
@@ -552,12 +552,18 @@ export async function registerAdminRoutes(app: FastifyInstance, options: AdminRo
 
       // The owner's delivery bands and the shop's point on the map. `roadsReady`: whether this
       // server can measure a road at all; without that the bands price nothing.
-      admin.get('/delivery-pricing', async () => ({ ...(await getDeliveryPricing(db)), roadsReady: options.roads !== null }));
+      const pricingView = async () => ({
+        ...(await getDeliveryPricing(db)),
+        pickupAddress: (await getSettings(db)).pickupAddress,
+        roadsReady: options.roads !== null,
+      });
+      admin.get('/delivery-pricing', pricingView);
 
       admin.put('/delivery-pricing', async (request, reply) => {
-        const parsed = deliveryPricingSchema.safeParse(request.body);
+        const parsed = adminDeliveryPricingSchema.safeParse(request.body);
         if (!parsed.success) return fail(reply, 400, 'invalid');
-        return { ...(await saveDeliveryPricing(db, parsed.data)), roadsReady: options.roads !== null };
+        await saveDeliveryPricing(db, parsed.data);
+        return pricingView();
       });
 
       // Everything on offer or on its way.
