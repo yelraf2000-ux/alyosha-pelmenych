@@ -1,0 +1,1 @@
+ALTER TABLE "deliveries" ADD COLUMN "shop_note" text;

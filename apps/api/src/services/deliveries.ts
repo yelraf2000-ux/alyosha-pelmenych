@@ -68,6 +68,7 @@ async function toAdminDelivery(db: Db | Tx, row: DeliveryRow): Promise<AdminDeli
     feeAmd: row.feeAmd,
     area: row.area,
     distanceM: order?.distanceM ?? null,
+    note: row.shopNote,
     code: row.code,
     codeLocked: row.status === 'picked_up' && row.codeAttempts >= DELIVERY_CODE_ATTEMPTS,
     courier: courier ? { id: courier.id, name: fullName(courier), phone: courier.phone ?? '' } : null,
@@ -137,6 +138,7 @@ export async function offerDelivery(db: Db, orderId: number, input: DeliveryOffe
         // Priced by distance: the band's price, whatever was typed. Otherwise what the owner named.
         feeAmd: order.courierFeeAmd ?? input.feeAmd,
         area: input.area || null,
+        shopNote: input.note?.trim() || null,
         onlyCourierId: input.courierId,
         widenedAt: input.courierId === null && favourite ? null : new Date(),
         // The code the buyer saw on the thank-you page; an order from before that has none yet.
@@ -145,6 +147,17 @@ export async function offerDelivery(db: Db, orderId: number, input: DeliveryOffe
       .returning();
     return { ok: true, delivery: await toAdminDelivery(tx, row!), row: row! };
   });
+}
+
+/** The owner's note for the courier, on a delivery still under way. Null: it is over, or the note is what it was. */
+export async function setDeliveryNote(db: Db, id: number, note: string): Promise<DeliveryRow | null> {
+  const next = note.trim() || null;
+  const [row] = await db
+    .update(deliveries)
+    .set({ shopNote: next })
+    .where(and(eq(deliveries.id, id), isLive, sql`${deliveries.shopNote} is distinct from ${next}`))
+    .returning();
+  return row ?? null;
 }
 
 /** The owner calls a delivery off. Null when there is nothing left to call off. */
@@ -404,6 +417,7 @@ export async function courierHome(db: Db, courier: CourierRow, settings: Setting
         customerName: order.customerName,
         customerPhone: order.customerPhone,
         comment: order.comment,
+        shopNote: delivery.shopNote,
         codeAttemptsLeft: Math.max(0, DELIVERY_CODE_ATTEMPTS - delivery.codeAttempts),
         acceptedAt: (delivery.acceptedAt ?? delivery.offeredAt).toISOString(),
         pickedUpAt: delivery.pickedUpAt?.toISOString() ?? null,

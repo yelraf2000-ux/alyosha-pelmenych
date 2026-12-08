@@ -3,6 +3,7 @@ import {
   courierPatchSchema,
   deliveryPricingSchema,
   deliveryOfferSchema,
+  deliveryNoteSchema,
   customPriceSchema,
   daysInRange,
   expenseSchema,
@@ -77,7 +78,7 @@ import {
 } from './services/products';
 import { changeCustomStatusAndTell, changeOrderStatusAndTell } from './services/order-status';
 import { getOrderDelivery, listLiveDeliveries } from './services/deliveries';
-import { cancelAndTell, completeByOwnerAndTell, offerAndTell, payAndTell, type Bots } from './services/delivery-flow';
+import { cancelAndTell, completeByOwnerAndTell, noteAndTell, offerAndTell, payAndTell, type Bots } from './services/delivery-flow';
 import { deletePromoCode, listPromoCodes, savePromoCode } from './services/promo-codes';
 import { getSettings, saveSettings } from './services/settings';
 import { deleteProductVideo, InvalidVideoError, MAX_VIDEO_BYTES, saveProductVideo, VideoBusyError } from './services/videos';
@@ -511,6 +512,17 @@ export async function registerAdminRoutes(app: FastifyInstance, options: AdminRo
         if (!parsed.success) return fail(reply, 400, 'invalid');
         const result = await offerAndTell(db, bots, id, parsed.data);
         if (!result.ok) return fail(reply, result.error === 'not_found' ? 404 : 409, result.error === 'already' ? 'delivery_exists' : result.error);
+        return getOrder(db, id);
+      });
+
+      // The owner's note for the courier, written or changed while the delivery is under way.
+      admin.put('/orders/:id/delivery/note', async (request, reply) => {
+        const id = idParam(request);
+        const parsed = deliveryNoteSchema.safeParse(request.body);
+        if (!parsed.success) return fail(reply, 400, 'invalid');
+        const delivery = id ? await getOrderDelivery(db, id) : null;
+        if (!id || !delivery || delivery.status === 'delivered') return fail(reply, 409, 'delivery_gone');
+        await noteAndTell(db, bots, delivery.id, parsed.data.note);
         return getOrder(db, id);
       });
 

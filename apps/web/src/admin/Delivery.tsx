@@ -1,4 +1,5 @@
 import {
+  DELIVERY_NOTE_MAX,
   DELIVERY_STATUS_LABELS,
   FAVOURITES_HEAD_START_MINUTES,
   PICKUP_LATE_MINUTES,
@@ -22,6 +23,9 @@ export function OrderDelivery({ order, onChanged }: { order: AdminOrder; onChang
   const [fee, setFee] = useState('');
   const [area, setArea] = useState('');
   const [courierId, setCourierId] = useState('');
+  // The shop's words for the courier: written with the offer, and rewritten while he is on his way.
+  const [note, setNote] = useState(delivery?.note ?? '');
+  const [noteSent, setNoteSent] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -57,7 +61,7 @@ export function OrderDelivery({ order, onChanged }: { order: AdminOrder; onChang
     event.preventDefault();
     if (busy || (bandFee === null && fee === '')) return;
     void run(() =>
-      adminApi.offerDelivery(order.id, { feeAmd: bandFee ?? Number(fee), area: area.trim(), courierId: courierId ? Number(courierId) : null }),
+      adminApi.offerDelivery(order.id, { feeAmd: bandFee ?? Number(fee), area: area.trim(), courierId: courierId ? Number(courierId) : null, note: note.trim() }),
     );
   }
 
@@ -123,6 +127,17 @@ export function OrderDelivery({ order, onChanged }: { order: AdminOrder; onChang
                   </option>
                 ))}
               </select>
+            </label>
+            <label>
+              <span className="field__label">Заметка курьеру от магазина</span>
+              <textarea
+                className="field__input"
+                rows={2}
+                maxLength={DELIVERY_NOTE_MAX}
+                value={note}
+                placeholder="Например: заказ в двух пакетах. Курьер увидит её, когда возьмёт заказ"
+                onChange={(event) => setNote(event.target.value)}
+              />
             </label>
             <p className="adm-muted">
               Отправляйте заказ, когда он оплачен: курьер денег с покупателя не берёт. Точный адрес и телефон покупателя курьер
@@ -203,6 +218,48 @@ export function OrderDelivery({ order, onChanged }: { order: AdminOrder; onChang
                   ? 'Бот пришлёт код покупателю, когда курьер заберёт заказ.'
                   : 'Покупатель бота не подключил: сообщите ему код сами.'}
               </span>
+            </p>
+          )}
+
+          {delivery.status !== 'delivered' && (
+            <form
+              className="adm-delivery__note"
+              onSubmit={(event) => {
+                event.preventDefault();
+                if (busy) return;
+                setNoteSent(false);
+                void run(() => adminApi.noteDelivery(order.id, note.trim())).then(() => setNoteSent(true));
+              }}
+            >
+              <label>
+                <span className="field__label">Заметка курьеру от магазина</span>
+                <textarea
+                  className="field__input"
+                  rows={2}
+                  maxLength={DELIVERY_NOTE_MAX}
+                  value={note}
+                  placeholder="Например: покупатель просил позвонить за 5 минут"
+                  onChange={(event) => {
+                    setNote(event.target.value);
+                    setNoteSent(false);
+                  }}
+                />
+              </label>
+              <div className="adm-actions">
+                <button type="submit" className="btn" disabled={busy || note.trim() === (delivery.note ?? '')}>
+                  {delivery.courier ? 'Отправить курьеру' : 'Сохранить заметку'}
+                </button>
+                {noteSent && !error && (
+                  <span className="adm-muted" role="status">
+                    {delivery.courier ? 'Курьер получил заметку в боте.' : 'Сохранено: курьер увидит её, когда возьмёт заказ.'}
+                  </span>
+                )}
+              </div>
+            </form>
+          )}
+          {delivery.status === 'delivered' && delivery.note && (
+            <p className="adm-note">
+              <span className="adm-muted">Заметка курьеру:</span> {delivery.note}
             </p>
           )}
 

@@ -141,3 +141,12 @@
   background: #fff;
   box-shadow: var(--shadow-s);
 }
+
+/* The shop's own words about the order: not to be missed, and not the buyer's. */
+.crr-shop-note {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--cream-2, rgba(0, 0, 0, 0.05));
+  white-space: pre-wrap;
+}

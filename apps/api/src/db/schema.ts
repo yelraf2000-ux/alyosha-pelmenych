@@ -381,6 +381,8 @@ export const deliveries = pgTable(
     feeAmd: integer('fee_amd').notNull(),
     /** Where to, roughly: all a courier sees before he takes the order. */
     area: text('area'),
+    /** What the shop wrote for the courier; he reads it once the order is his. */
+    shopNote: text('shop_note'),
     /** Four digits the buyer tells the courier at the door. */
     code: text('code').notNull(),
     codeAttempts: integer('code_attempts').notNull().default(0),

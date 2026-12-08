@@ -170,7 +170,16 @@ function JobCard({ job, home, busy, act }: { job: CourierJob; home: CourierHome;
       <a className="btn btn--block" href={telHref(job.customerPhone)}>
         Позвонить покупателю {job.customerPhone}
       </a>
-      {job.comment && <p className="crr-comment">«{job.comment}»</p>}
+      {job.comment && (
+        <p className="crr-comment">
+          <span className="adm-muted">Покупатель:</span> «{job.comment}»
+        </p>
+      )}
+      {job.shopNote && (
+        <p className="crr-shop-note">
+          <strong>От магазина:</strong> {job.shopNote}
+        </p>
+      )}
       <Items items={job.items} />
       <p className="crr-paid">Заказ оплачен: денег с покупателя не берите.</p>
 

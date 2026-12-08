@@ -1299,3 +1299,9 @@
   gap: 4px;
   margin: 0;
 }
+
+.adm-delivery__note {
+  display: grid;
+  gap: 8px;
+  margin: 12px 0;
+}

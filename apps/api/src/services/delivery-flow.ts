@@ -29,6 +29,7 @@ import {
   pinsOf,
   promoteIfEarned,
   releaseDelivery,
+  setDeliveryNote,
   saveCourierLocation,
   savePins,
   type AcceptResult,
@@ -205,6 +206,21 @@ export async function offerAndTell(db: Db, bots: Bots, orderId: number, input: D
   return result;
 }
 
+/** The owner wrote, changed or removed his note: the courier who has the order reads it at once. */
+export async function noteAndTell(db: Db, bots: Bots, id: number, note: string): Promise<void> {
+  const row = await setDeliveryNote(db, id, note);
+  const courier = row ? await courierOf(db, row.courierId) : null;
+  if (!row || !courier) return;
+  const order = await orderOf(db, row);
+  void bots.courier?.send(
+    courier.telegramUserId,
+    row.shopNote
+      ? `📝 <b>${order.publicNumber}</b>, от магазина: ${escape(row.shopNote)}`
+      : `📝 <b>${order.publicNumber}</b>: магазин убрал свою заметку к заказу.`,
+    cabinetKeyboard(bots.courier),
+  );
+}
+
 /** The courier who had the order, if anyone, is told it is off. */
 export async function tellCancelled(db: Db, bots: Bots, row: DeliveryRow): Promise<void> {
   await stopPins(db, bots, row);
@@ -286,7 +302,8 @@ export async function acceptAndTell(db: Db, bots: Bots, courier: CourierRow, id:
       `Забрать: ${escape(settings.pickupAddress)}`,
       `Доставить: ${escape(order.deliveryAddress ?? '')}`,
       `Покупатель: ${escape(order.customerName)}, ${escape(order.customerPhone)}`,
-      ...(order.comment ? [`Комментарий: ${escape(order.comment)}`] : []),
+      ...(order.comment ? [`Комментарий покупателя: ${escape(order.comment)}`] : []),
+      ...(result.row.shopNote ? [`📝 От магазина: ${escape(result.row.shopNote)}`] : []),
       '',
       'Заказ оплачен: денег с покупателя не берите.',
       'Когда заберёте заказ в магазине, отметьте это в кабинете.',
