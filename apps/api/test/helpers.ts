@@ -138,6 +138,7 @@ export async function createTestContext(): Promise<TestContext> {
       },
       moveLiveLocation: async (chatId, messageId, lat, lng) => void sent.pins.push({ action: 'move', chatId, messageId, lat, lng }),
       stopLiveLocation: async (chatId, messageId) => void sent.pins.push({ action: 'stop', chatId, messageId }),
+      chatUsername: async () => null,
     },
     courierBot,
     // The tests' city has no streets: the road between two points is the straight line.

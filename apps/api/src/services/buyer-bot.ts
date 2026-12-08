@@ -9,7 +9,7 @@ import {
   type Settings,
 } from '@alyosha/shared';
 import { randomBytes } from 'node:crypto';
-import { and, eq, ne } from 'drizzle-orm';
+import { and, eq, ne, sql } from 'drizzle-orm';
 import type { Db } from '../db/client';
 import { botUsers, customOrders, orders } from '../db/schema';
 import { getOrder } from './admin-orders';
@@ -55,6 +55,8 @@ export interface BuyerBot {
   sendLiveLocation: (chatId: number, lat: number, lng: number, seconds: number) => Promise<number | null>;
   moveLiveLocation: (chatId: number, messageId: number, lat: number, lng: number) => Promise<void>;
   stopLiveLocation: (chatId: number, messageId: number) => Promise<void>;
+  /** The @username a private chat has now, without @; null when it has none or Telegram would not say. */
+  chatUsername: (chatId: number) => Promise<string | null>;
 }
 
 /**
@@ -123,6 +125,36 @@ export async function rememberBotUser(db: Db, chatId: number, username: string |
     .insert(botUsers)
     .values({ chatId, username: name })
     .onConflictDoUpdate({ target: botUsers.chatId, set: { username: name, updatedAt: new Date() } });
+}
+
+/**
+ * Fills the list from the past: every order whose buyer followed the link has their chat, and
+ * Telegram says what @username that chat has now. Run when the server starts, so the people who
+ * pressed Start before the list existed are known too. Chats already in the list are left alone;
+ * answers how many were added.
+ */
+export async function fillBotUsers(db: Db, bot: Pick<BuyerBot, 'chatUsername'>): Promise<number> {
+  const { rows } = await db.execute<{ chat_id: string | number }>(sql`
+    SELECT chat_id FROM (
+      SELECT telegram_chat_id AS chat_id FROM orders
+      UNION
+      SELECT telegram_chat_id AS chat_id FROM custom_orders
+    ) AS linked
+    -- Above zero: a person's own chat. Groups are below it.
+    WHERE chat_id > 0 AND chat_id NOT IN (SELECT chat_id FROM bot_users)
+    LIMIT 2000
+  `);
+  let added = 0;
+  // One at a time: a few hundred questions at once is what Telegram cuts a bot off for.
+  for (const row of rows) {
+    const chatId = Number(row.chat_id);
+    const username = (await bot.chatUsername(chatId))?.toLowerCase();
+    if (!username) continue;
+    // Never over someone who has written since: theirs is the newer word on whose name it is.
+    const saved = await db.insert(botUsers).values({ chatId, username }).onConflictDoNothing().returning({ chatId: botUsers.chatId });
+    added += saved.length;
+  }
+  return added;
 }
 
 /**

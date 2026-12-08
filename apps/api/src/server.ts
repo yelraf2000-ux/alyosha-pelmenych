@@ -6,6 +6,7 @@ import { createDb } from './db/client';
 import { loadEnv } from './env';
 import { consoleNotifier, telegramNotifier } from './notify';
 import { applyStoredPassword } from './services/admin-password';
+import { fillBotUsers } from './services/buyer-bot';
 import { sweepDeliveries } from './services/delivery-flow';
 import { findRoadsFile, loadRoads } from './services/roads';
 import { adminChatIdsFromEnv, connectBot, connectCourierBot, devCourierBot, telegramApi } from './telegram';
@@ -109,6 +110,13 @@ if (!roads) {
 }
 if (!admin) {
   app.log.warn('ADMIN_PASSWORD_HASH / SESSION_SECRET are not set: the admin panel is switched off.');
+}
+
+// Buyers who followed an order's link before the bot kept a list of who pressed Start in it.
+if (buyerBot) {
+  fillBotUsers(db, buyerBot)
+    .then((added) => added > 0 && app.log.info(`Bot users: ${added} added from past orders.`))
+    .catch((error: unknown) => app.log.error(error, 'Filling the bot users failed'));
 }
 
 // What a delivery does by the clock: the favourites' head start running out, an order nobody

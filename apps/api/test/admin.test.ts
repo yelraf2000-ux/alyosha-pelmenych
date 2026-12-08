@@ -7,7 +7,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { DEFAULT_BOT_TEXTS } from '@alyosha/shared';
 import { SESSION_TTL_SECONDS, type AdminAuth } from '../src/auth';
 import { applyStoredPassword, startPasswordReset } from '../src/services/admin-password';
-import type { Keyboard } from '../src/services/buyer-bot';
+import { fillBotUsers, type Keyboard } from '../src/services/buyer-bot';
 import {
   addProduct,
   adminCookie,
@@ -844,6 +844,27 @@ describe('the Telegram bot for buyers', () => {
     ctx.sent.buyer.length = 0;
     expect((await orderAs('hungry_buyer')).telegramLinked).toBe(false);
     expect(ctx.sent.buyer).toHaveLength(0);
+  });
+
+  it('learns from past orders who pressed Start before the list existed', async () => {
+    // Two buyers followed their orders' links in the old days; nobody is in the list yet.
+    await say(`/start ${startOf((await orderAs(null)).telegramLink)}`, 111);
+    await say(`/start ${startOf((await orderAs(null)).telegramLink)}`, 222);
+    await ctx.db.execute(sql`DELETE FROM bot_users`);
+    const asked: number[] = [];
+    const names: Record<number, string | null> = { 111: 'Hungry_Buyer', 222: null };
+    const bot = { chatUsername: async (chatId: number) => (asked.push(chatId), names[chatId] ?? null) };
+
+    expect(await fillBotUsers(ctx.db, bot)).toBe(1);
+    expect(asked.sort()).toEqual([111, 222]);
+    // The one already known is not asked about again.
+    asked.length = 0;
+    expect(await fillBotUsers(ctx.db, bot)).toBe(0);
+    expect(asked).toEqual([222]);
+
+    ctx.sent.buyer.length = 0;
+    expect((await orderAs('@hungry_buyer')).telegramLinked).toBe(true);
+    expect(ctx.sent.buyer[0]).toMatchObject({ chatId: 111 });
   });
 
   it('links a recipe request by @username the same way', async () => {

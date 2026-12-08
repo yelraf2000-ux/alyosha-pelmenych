@@ -118,6 +118,10 @@ export function telegramApi(token: string, log: () => Log) {
     async stopLiveLocation(chatId: number, messageId: number): Promise<void> {
       await call('stopMessageLiveLocation', { chat_id: chatId, message_id: messageId });
     },
+    /** The @username a private chat has now; null when it has none or Telegram would not say. */
+    async chatUsername(chatId: number): Promise<string | null> {
+      return (await call<{ username?: string }>('getChat', { chat_id: chatId }))?.username ?? null;
+    },
     /** The button next to the input field opens `url` as a mini app: for one chat, or for everyone when `chatId` is left out. */
     async setMenuButton(text: string, url: string, chatId?: number): Promise<void> {
       await call('setChatMenuButton', { ...(chatId !== undefined && { chat_id: chatId }), menu_button: { type: 'web_app', text, web_app: { url } } });
@@ -303,6 +307,7 @@ export async function connectBot(
     sendLiveLocation: api.sendLiveLocation,
     moveLiveLocation: api.moveLiveLocation,
     stopLiveLocation: api.stopLiveLocation,
+    chatUsername: api.chatUsername,
     username,
     webhookSecret: secret,
     adminChatIds,
