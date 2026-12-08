@@ -3,6 +3,7 @@ import type { InjectOptions } from 'fastify';
 import { existsSync } from 'node:fs';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { couriers, orders } from '../src/db/schema';
+import { districtAt } from '../src/services/districts';
 import { findRoadsFile, loadRoads } from '../src/services/roads';
 import { addProduct, adminCookie, createTestContext, orderBody, postOrder, stockOf, type TestContext } from './helpers';
 
@@ -202,6 +203,30 @@ describe('an order priced by distance', () => {
     const home = (await ctx.app.inject({ url: '/api/courier/home', headers: { 'x-telegram-init-data': 'courier:501' } })).json() as CourierHome;
     expect(home.offers[0]).toMatchObject({ feeAmd: 1200 });
     expect(home.offers[0]!.distanceM).toBeGreaterThan(4400);
+  });
+});
+
+describe('the district of a pin', () => {
+  it("is the one of Yerevan the point is in, in the shop's own spelling", () => {
+    expect(districtAt({ lat: 40.1777, lng: 44.5126 })).toBe('Кентрон');
+    expect(districtAt({ lat: 40.2054, lng: 44.5147 })).toBe('Арабкир');
+    expect(districtAt({ lat: 40.2222, lng: 44.4871 })).toBe('Давташен');
+    expect(districtAt({ lat: 40.1404, lng: 44.5383 })).toBe('Эребуни');
+    expect(districtAt({ lat: 40.1968, lng: 44.565 })).toBe('Нор Норк');
+  });
+
+  it('is nothing far from the city, or without a point', () => {
+    expect(districtAt({ lat: 40.5, lng: 44.5 })).toBeNull();
+    expect(districtAt(null)).toBeNull();
+  });
+
+  it('comes with the order in the admin, and only when the buyer put a pin', async () => {
+    await savePricing({ pickupPoint: SHOP, bands: BANDS });
+    await order(north(1.5));
+    await order(null);
+    const [withPin, without] = await Promise.all([1, 2].map(async (id) => (await asAdmin({ url: `/api/admin/orders/${id}` })).json() as AdminOrder));
+    expect(withPin!.deliveryDistrict).toBe('Кентрон');
+    expect(without!.deliveryDistrict).toBeNull();
   });
 });
 

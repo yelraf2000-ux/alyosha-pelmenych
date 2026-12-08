@@ -22,7 +22,8 @@ export function OrderDelivery({ order, onChanged }: { order: AdminOrder; onChang
   const open = order.status === 'new' || order.status === 'confirmed';
   const [couriers, setCouriers] = useState<AdminCourier[] | null>(null);
   const [fee, setFee] = useState('');
-  const [area, setArea] = useState('');
+  // The district the buyer's pin is in, when there is a pin; the owner may write his own over it.
+  const [area, setArea] = useState(order.deliveryDistrict ?? '');
   const [courierId, setCourierId] = useState('');
   // The shop's words for the courier: written with the offer, and rewritten while he is on his way.
   // Once the order is out, the field is for the next note: the one the courier has is shown above it.

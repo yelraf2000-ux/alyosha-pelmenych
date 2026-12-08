@@ -61,6 +61,11 @@ export interface AdminOrder extends AdminOrderSummary {
   deliveryDistanceM: number | null;
   /** What the courier is paid for it, from the band the distance fell in; null: the owner names it. */
   courierFeeAmd: number | null;
+  /**
+   * The district of Yerevan (or the town or village near it) the buyer's pin is in: what the
+   * offer to couriers says as «Куда» unless the owner writes his own. null without a pin.
+   */
+  deliveryDistrict: string | null;
   /** The order's delivery by a courier, unless cancelled; null: none yet, one may be offered. */
   delivery: AdminDelivery | null;
   updatedAt: string;

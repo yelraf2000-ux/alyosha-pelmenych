@@ -18,6 +18,7 @@ import { and, asc, count, desc, eq, inArray, isNotNull, ne, sql } from 'drizzle-
 import type { Db, Tx } from '../db/client';
 import { customOrders, orderItems, orders, products, promoCodes } from '../db/schema';
 import { getOrderDelivery } from './deliveries';
+import { districtAt } from './districts';
 import { expensesInPeriod } from './expenses';
 import { getSettings } from './settings';
 
@@ -86,6 +87,7 @@ export async function getOrder(db: Db | Tx, id: number): Promise<AdminOrder | nu
     telegramLinked: row.telegramChatId !== null,
     deliveryDistanceM: row.deliveryDistanceM,
     courierFeeAmd: row.courierFeeAmd,
+    deliveryDistrict: districtAt(row.deliveryLat !== null && row.deliveryLng !== null ? { lat: row.deliveryLat, lng: row.deliveryLng } : null),
     delivery: await getOrderDelivery(db, id),
     updatedAt: row.updatedAt.toISOString(),
   };
