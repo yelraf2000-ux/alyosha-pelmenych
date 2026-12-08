@@ -214,6 +214,11 @@ export interface OrderView {
    * message at every change of the order's status. null while the bot is not connected.
    */
   telegramLink: string | null;
+  /**
+   * Four digits the buyer tells the courier at the door; the courier cannot mark the order
+   * delivered without them. null for an order the buyer collects himself.
+   */
+  deliveryCode: string | null;
 }
 
 export interface StockShortage {

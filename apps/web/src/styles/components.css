@@ -2457,3 +2457,33 @@ textarea.field__input {
 .map-frame--still {
   pointer-events: none;
 }
+
+/* The courier's code on the thank-you page: the one thing the buyer has to keep. */
+.success__code {
+  margin: 20px 0;
+  text-align: center;
+}
+
+.success__code p {
+  margin: 0;
+}
+
+.success__code-label {
+  font-weight: 600;
+}
+
+.success__code-digits {
+  margin: 4px 0 8px;
+  font-family: var(--font-heading);
+  font-size: 2.75rem;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.3em;
+  /* The spacing also follows the last digit; this puts the four back in the middle. */
+  padding-left: 0.3em;
+  line-height: 1.2;
+}
+
+.success__code-hint {
+  color: var(--text-muted);
+  font-size: 0.9375rem;
+}

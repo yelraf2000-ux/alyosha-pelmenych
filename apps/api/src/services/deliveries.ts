@@ -11,9 +11,9 @@ import {
   type Settings,
 } from '@alyosha/shared';
 import { and, asc, desc, eq, inArray, isNotNull, isNull, ne, or, sql } from 'drizzle-orm';
-import { randomInt } from 'node:crypto';
 import type { Db, Tx } from '../db/client';
 import { couriers, deliveries, deliveryPoints, orderItems, orders } from '../db/schema';
+import { newDeliveryCode } from './delivery-code';
 
 // Deliveries: an order handed to a courier. This file is the rules and the database; who is told
 // what, and in which bot, is in delivery-flow.ts.
@@ -134,7 +134,8 @@ export async function offerDelivery(db: Db, orderId: number, input: DeliveryOffe
         area: input.area || null,
         onlyCourierId: input.courierId,
         widenedAt: input.courierId === null && favourite ? null : new Date(),
-        code: String(randomInt(0, 10_000)).padStart(4, '0'),
+        // The code the buyer saw on the thank-you page; an order from before that has none yet.
+        code: order.deliveryCode ?? newDeliveryCode(),
       })
       .returning();
     return { ok: true, delivery: await toAdminDelivery(tx, row!), row: row! };

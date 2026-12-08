@@ -119,6 +119,12 @@ export const orders = pgTable(
     promoCodeId: integer('promo_code_id').references(() => promoCodes.id, { onDelete: 'set null' }),
     promoCode: text('promo_code'),
     discountAmd: integer('discount_amd').notNull().default(0),
+    /**
+     * Four digits the buyer tells the courier at the door, made with the order and shown on its
+     * thank-you page; the order's delivery uses the same ones. null for pickup, and for orders
+     * placed before the code moved here (their delivery makes its own).
+     */
+    deliveryCode: text('delivery_code'),
     /** Some of it is made to order: see `order_items.preorder_qty`. */
     isPreorder: boolean('is_preorder').notNull().default(false),
     status: orderStatus('status').notNull().default('new'),

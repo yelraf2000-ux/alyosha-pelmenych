@@ -149,6 +149,8 @@ describe('order contents', () => {
       isPreorder: false,
       deliveryAddress: null,
       telegramLink: expect.stringMatching(/^https:\/\/t\.me\/test_shop_bot\?start=o[\w-]{22}$/),
+      // A pickup order: nobody to tell a code to.
+      deliveryCode: null,
     });
     expect(await stockOf(ctx.db, id)).toBe(7);
 

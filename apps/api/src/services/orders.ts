@@ -10,6 +10,7 @@ import { eq, inArray, sql } from 'drizzle-orm';
 import type { Db } from '../db/client';
 import { orderItems, orders, products } from '../db/schema';
 import { newNotifyToken } from './buyer-bot';
+import { newDeliveryCode } from './delivery-code';
 import { evaluatePromo } from './promo-codes';
 import { getSettings } from './settings';
 
@@ -101,10 +102,13 @@ export async function placeOrder(db: Db, order: ValidOrder): Promise<PlaceOrderR
     const deliveryAddress = order.deliveryMethod === 'courier' ? order.deliveryAddress : null;
 
     const notifyToken = newNotifyToken();
+    // Known to the buyer from the first minute, whether or not he ever opens the bot.
+    const deliveryCode = order.deliveryMethod === 'courier' ? newDeliveryCode() : null;
     const [created] = await tx
       .insert(orders)
       .values({
         notifyToken,
+        deliveryCode,
         customerName: order.customerName,
         customerPhone: order.customerPhone,
         customerTelegram: order.customerTelegram,
@@ -149,6 +153,7 @@ export async function placeOrder(db: Db, order: ValidOrder): Promise<PlaceOrderR
         deliveryAddress,
         isPreorder,
         telegramLink: null,
+        deliveryCode,
       },
       notifyToken,
       customer: {

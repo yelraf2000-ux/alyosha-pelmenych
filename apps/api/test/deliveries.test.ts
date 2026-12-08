@@ -538,3 +538,39 @@ describe('the way there, in Yandex Maps', () => {
     expect(Object.fromEntries(route.searchParams)).toEqual({ mode: 'routes', rtext: 'Ереван, проспект Тигран Мец, 59~Ереван, ул. Туманяна, 10', rtt: 'auto' });
   });
 });
+
+describe("the courier's code, from the first minute", () => {
+  it('is made with a courier order, shown to its buyer, and is the code of its delivery', async () => {
+    await addCourier(VAZGEN, 'Вазген');
+    const product = await addProduct(ctx.db);
+    const placed = await postOrder(ctx.app, orderBody([{ productId: product, qty: 1 }], { deliveryMethod: 'courier', deliveryAddress: 'ул. Абовяна, 1' }));
+    expect(placed.statusCode).toBe(201);
+    const shown = placed.json().order.deliveryCode as string;
+    expect(shown).toMatch(/^\d{4}$/);
+
+    const orderId = (await ctx.db.select({ id: orders.id }).from(orders)).at(-1)!.id;
+    const delivery = (await offer(orderId)).json().delivery;
+    expect(delivery.code).toBe(shown);
+
+    // Called off and sent out again: the buyer's code stays the one he was shown.
+    await asAdmin({ method: 'DELETE', url: `/api/admin/orders/${orderId}/delivery` });
+    expect((await offer(orderId)).json().delivery.code).toBe(shown);
+
+    await step(VAZGEN, delivery.id + 1, 'accept');
+    await step(VAZGEN, delivery.id + 1, 'picked-up');
+    expect((await step(VAZGEN, delivery.id + 1, 'delivered', { code: shown })).statusCode).toBe(200);
+  });
+
+  it('is not made for an order the buyer collects himself', async () => {
+    const product = await addProduct(ctx.db);
+    const placed = await postOrder(ctx.app, orderBody([{ productId: product, qty: 1 }]));
+    expect(placed.json().order.deliveryCode).toBeNull();
+  });
+
+  it('an order from before the code was made with it still gets one when it is sent out', async () => {
+    await addCourier(VAZGEN, 'Вазген');
+    const orderId = await addOrder();
+    await ctx.db.update(orders).set({ deliveryCode: null }).where(eq(orders.id, orderId));
+    expect((await offer(orderId)).json().delivery.code).toMatch(/^\d{4}$/);
+  });
+});

@@ -167,6 +167,7 @@ export async function submitOrder(input: OrderInput): Promise<SubmitOrderResult>
       deliveryAddress: input.deliveryMethod === 'courier' ? (input.deliveryAddress?.trim() ?? null) : null,
       isPreorder: false,
       telegramLink: null, // the demo has no bot
+      deliveryCode: null, // nor couriers
     },
   };
 }

@@ -49,6 +49,15 @@ export default function OrderSuccessPage() {
       </div>
       <h1>{t.success.title}</h1>
       <p className="lead">{t.success.text}</p>
+      {order?.deliveryCode && (
+        <div className="panel success__code">
+          <p className="success__code-label">{t.success.codeLabel}</p>
+          <p className="success__code-digits" aria-label={order.deliveryCode.split('').join(' ')}>
+            {order.deliveryCode}
+          </p>
+          <p className="success__code-hint">{t.success.codeHint}</p>
+        </div>
+      )}
       <TelegramFollow link={order?.telegramLink} />
 
       {order && (
