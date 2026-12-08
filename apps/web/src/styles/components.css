@@ -2075,8 +2075,8 @@ textarea.field__input {
   display: inline-flex;
   flex-wrap: wrap;
   justify-content: center;
-  align-items: baseline;
-  gap: 0 6px;
+  align-items: center;
+  gap: 4px 8px;
   margin-top: 6px;
   color: var(--ink-muted);
   text-decoration: none;
@@ -2087,26 +2087,20 @@ textarea.field__input {
   font-size: 13px;
 }
 
-/* The studio's own wordmark, in its own colours: «RED» red, «DIGITAL» dark navy. */
-.credit__mark {
-  color: #1f2235;
-  font-size: 16px;
-  font-weight: 800;
-  letter-spacing: 0.02em;
-  white-space: nowrap;
-  transition: color 0.2s;
+/* The studio's own logo, in its own colours and letters: an image, never the page's type. */
+.credit__logo {
+  display: block;
+  width: auto;
+  height: 18px;
+  transition: opacity 0.2s;
 }
 
-.credit__red {
-  color: #e21e2b;
-  font-weight: inherit;
-  transition: color 0.2s;
+.footer a.credit:hover {
+  color: var(--ink);
 }
 
-.footer a.credit:hover,
-.footer a.credit:hover .credit__mark,
-.footer a.credit:hover .credit__red {
-  color: var(--terracotta);
+.footer a.credit:hover .credit__logo {
+  opacity: 0.75;
 }
 
 .sticky-cart {

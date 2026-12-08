@@ -114,9 +114,8 @@ function Footer() {
         {settings && <SocialLinks settings={settings} />}
         <a className="credit" href={SITE_CREDIT.url} target="_blank" rel="noopener">
           <span className="credit__label">{t.footer.madeBy}</span>{' '}
-          <span className="credit__mark">
-            <b className="credit__red">RED</b>DIGITAL
-          </span>
+          {/* The studio's own logo, as it is on its site: never redrawn in type. */}
+          <img className="credit__logo" src="/logo/reddigital.png" alt="REDDIGITAL" width="548" height="96" loading="lazy" />
         </a>
       </div>
     </footer>
