@@ -1,4 +1,5 @@
 import {
+  courierPay,
   DELIVERY_NOTE_MAX,
   DELIVERY_NOTES_MAX,
   DELIVERY_STATUS_LABELS,
@@ -22,6 +23,8 @@ export function OrderDelivery({ order, onChanged }: { order: AdminOrder; onChang
   const open = order.status === 'new' || order.status === 'confirmed';
   const [couriers, setCouriers] = useState<AdminCourier[] | null>(null);
   const [fee, setFee] = useState('');
+  // The shop's share of the delivery's price: the band's to start with, and the owner's to change.
+  const [shop, setShop] = useState(order.deliveryShopAmd ? String(order.deliveryShopAmd) : '');
   // The district the buyer's pin is in, when there is a pin; the owner may write his own over it.
   const [area, setArea] = useState(order.deliveryDistrict ?? '');
   const [courierId, setCourierId] = useState('');
@@ -36,8 +39,10 @@ export function OrderDelivery({ order, onChanged }: { order: AdminOrder; onChang
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // Priced by distance: the fee is the band's, and nobody types it.
+  // Priced by distance: the price is the band's, and nobody types it.
   const bandFee = order.courierFeeAmd;
+  const price = bandFee ?? (fee === '' ? null : Number(fee));
+  const tooMuch = price !== null && Number(shop) > price;
 
   const offering = !delivery && open;
   useEffect(() => {
@@ -66,9 +71,9 @@ export function OrderDelivery({ order, onChanged }: { order: AdminOrder; onChang
 
   function offer(event: FormEvent) {
     event.preventDefault();
-    if (busy || (bandFee === null && fee === '')) return;
+    if (busy || price === null || tooMuch) return;
     void run(() =>
-      adminApi.offerDelivery(order.id, { feeAmd: bandFee ?? Number(fee), area: area.trim(), courierId: courierId ? Number(courierId) : null, note: note.trim() }),
+      adminApi.offerDelivery(order.id, { feeAmd: price, shopAmd: Number(shop) || 0, area: area.trim(), courierId: courierId ? Number(courierId) : null, note: note.trim() }),
     );
   }
 
@@ -87,7 +92,7 @@ export function OrderDelivery({ order, onChanged }: { order: AdminOrder; onChang
           <form className="adm-delivery__form" onSubmit={offer}>
             {bandFee !== null ? (
               <p className="adm-delivery__band">
-                <span className="field__label">Вознаграждение курьеру</span>
+                <span className="field__label">Цена доставки</span>
                 <strong className="adm-big">{formatAmd(bandFee)}</strong>
                 <span className="adm-muted">
                   {order.deliveryDistanceM !== null && `${formatDistance(order.deliveryDistanceM)} по дороге от магазина. `}
@@ -97,7 +102,7 @@ export function OrderDelivery({ order, onChanged }: { order: AdminOrder; onChang
               </p>
             ) : (
               <label>
-                <span className="field__label">Вознаграждение курьеру, ֏</span>
+                <span className="field__label">Цена доставки, ֏</span>
                 <input
                   className="field__input"
                   inputMode="numeric"
@@ -108,6 +113,26 @@ export function OrderDelivery({ order, onChanged }: { order: AdminOrder; onChang
                 />
               </label>
             )}
+            <label>
+              <span className="field__label">Из них магазину, ֏</span>
+              <input
+                className="field__input"
+                inputMode="numeric"
+                value={shop}
+                placeholder="0: вся цена идёт курьеру"
+                onChange={(event) => setShop(event.target.value.replace(/[^\d]/g, '').slice(0, 7))}
+              />
+            </label>
+            {price !== null &&
+              (tooMuch ? (
+                <p className="alert alert--error" role="alert">
+                  Доля магазина не может быть больше цены доставки.
+                </p>
+              ) : (
+                <p className="adm-delivery__pay">
+                  Курьер увидит и получит: <strong>{formatAmd(courierPay(price, Number(shop) || 0))}</strong>
+                </p>
+              ))}
             <label>
               <span className="field__label">Куда, примерно</span>
               <input

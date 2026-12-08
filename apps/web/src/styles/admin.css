@@ -1294,6 +1294,15 @@
   max-width: 180px;
 }
 
+.adm-bands__pay {
+  align-self: center;
+  padding-top: 18px;
+}
+
+.adm-delivery__pay {
+  margin: 0;
+}
+
 .adm-delivery__band {
   display: grid;
   gap: 4px;

@@ -59,8 +59,10 @@ export interface AdminOrder extends AdminOrderSummary {
   telegramLinked: boolean;
   /** Metres by road from the shop, when delivery was priced by distance; null otherwise. */
   deliveryDistanceM: number | null;
-  /** What the courier is paid for it, from the band the distance fell in; null: the owner names it. */
+  /** The price of the delivery, from the band the distance fell in; null: the owner names it. */
   courierFeeAmd: number | null;
+  /** How much of the delivery's price the shop keeps; the courier is paid the rest. null: nothing set. */
+  deliveryShopAmd: number | null;
   /**
    * The district of Yerevan (or the town or village near it) the buyer's pin is in: what the
    * offer to couriers says as «Куда» unless the owner writes his own. null without a pin.

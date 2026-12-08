@@ -49,11 +49,20 @@ export async function saveDeliveryPricing(db: Db, pricing: DeliveryPricing & { p
   return getDeliveryPricing(db);
 }
 
-/** How far a point is from the shop by road, and what delivery there costs. */
-export function quoteDelivery(pricing: DeliveryPricing, roads: RoadDistance | null, point: GeoPoint): DeliveryQuote {
+/** The same as `quoteDelivery`, with what only the shop may know: its own share of the price. */
+export type BandQuote = { ok: true; distanceM: number; priceAmd: number; shopAmd: number } | { ok: false; error: 'too_far' | 'off' };
+
+/** How far a point is from the shop by road, what delivery there costs, and the shop's share of it. */
+export function quoteBand(pricing: DeliveryPricing, roads: RoadDistance | null, point: GeoPoint): BandQuote {
   if (!roads || !pricesByDistance(pricing)) return { ok: false, error: 'off' };
   const metres = roads(pricing.pickupPoint!, point);
   const band = metres === null ? null : bandFor(pricing.bands, metres);
   if (metres === null || !band) return { ok: false, error: 'too_far' };
-  return { ok: true, distanceM: Math.round(metres), priceAmd: band.priceAmd };
+  return { ok: true, distanceM: Math.round(metres), priceAmd: band.priceAmd, shopAmd: Math.min(band.shopAmd ?? 0, band.priceAmd) };
+}
+
+/** How far a point is from the shop by road, and what delivery there costs: what a buyer is told. */
+export function quoteDelivery(pricing: DeliveryPricing, roads: RoadDistance | null, point: GeoPoint): DeliveryQuote {
+  const quote = quoteBand(pricing, roads, point);
+  return quote.ok ? { ok: true, distanceM: quote.distanceM, priceAmd: quote.priceAmd } : quote;
 }

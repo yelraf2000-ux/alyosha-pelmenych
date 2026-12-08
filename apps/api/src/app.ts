@@ -1,6 +1,7 @@
 import {
   customOrderSchema,
   geoPointSchema,
+  publicBands,
   orderInputSchema,
   promoCheckSchema,
   type Product,
@@ -258,7 +259,8 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
   // The bands and the shop's point: the checkout shows what delivery costs before the order is sent.
   app.get('/api/delivery-pricing', async () => {
     const pricing = await getDeliveryPricing(db);
-    return roads ? pricing : { ...pricing, bands: [] };
+    // The shop's share of each band is the shop's own business.
+    return { ...pricing, bands: roads ? publicBands(pricing.bands) : [] };
   });
 
   // How far a point on the map is from the shop by road, and what delivery there costs. The

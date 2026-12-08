@@ -11,7 +11,7 @@ import type { Db } from '../db/client';
 import { orderItems, orders, products } from '../db/schema';
 import { newNotifyToken } from './buyer-bot';
 import { newDeliveryCode } from './delivery-code';
-import { getDeliveryPricing, quoteDelivery } from './delivery-pricing';
+import { getDeliveryPricing, quoteBand, quoteDelivery } from './delivery-pricing';
 import type { RoadDistance } from './roads';
 import { evaluatePromo } from './promo-codes';
 import { getSettings } from './settings';
@@ -109,7 +109,7 @@ export async function placeOrder(db: Db, order: ValidOrder, roads: RoadDistance 
     // By distance when the buyer put a pin on the map and the shop has bands: the server measures
     // the road itself. Without either, the old way: the fixed fee from the settings, or «+ доставка».
     const quote =
-      order.deliveryMethod === 'courier' && order.deliveryPoint ? quoteDelivery(await getDeliveryPricing(tx), roads, order.deliveryPoint) : null;
+      order.deliveryMethod === 'courier' && order.deliveryPoint ? quoteBand(await getDeliveryPricing(tx), roads, order.deliveryPoint) : null;
     const priced = quote?.ok ? quote : null;
     // The band's price is the courier's in full. The buyer pays it too, unless the order is large
     // enough for free delivery: then the shop pays the courier.
@@ -134,6 +134,7 @@ export async function placeOrder(db: Db, order: ValidOrder, roads: RoadDistance 
         deliveryLng: priced ? order.deliveryPoint!.lng : null,
         deliveryDistanceM: priced?.distanceM ?? null,
         courierFeeAmd: priced?.priceAmd ?? null,
+        deliveryShopAmd: priced?.shopAmd ?? null,
         customerName: order.customerName,
         customerPhone: order.customerPhone,
         customerTelegram: order.customerTelegram,

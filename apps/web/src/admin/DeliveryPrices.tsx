@@ -14,6 +14,8 @@ import { errorText, LoadState, PageHead, useLoad } from './shared';
 interface Row {
   uptoKm: string;
   priceAmd: string;
+  /** The shop's share of the price; empty: none. */
+  shopAmd: string;
 }
 
 const MAP_TEXTS = {
@@ -37,6 +39,7 @@ function problemIn(rows: Row[]): string | null {
     if (!Number.isFinite(upto) || upto <= 0 || upto > 100) return 'В каждой строке укажите расстояние в километрах, например 3 или 4,5.';
     if (upto <= before) return 'Каждая следующая строка должна быть дальше предыдущей.';
     if (row.priceAmd === '') return 'В каждой строке укажите цену доставки. Бесплатно: 0.';
+    if (Number(row.shopAmd) > Number(row.priceAmd)) return 'Доля магазина не может быть больше цены доставки.';
     before = upto;
   }
   return null;
@@ -63,7 +66,7 @@ export function DeliveryPricesPage() {
     setTyped('');
     setUnderPin(null);
     setMoved(null);
-    setRows(pricing.bands.map((band) => ({ uptoKm: String(band.uptoKm).replace('.', ','), priceAmd: String(band.priceAmd) })));
+    setRows(pricing.bands.map((band) => ({ uptoKm: String(band.uptoKm).replace('.', ','), priceAmd: String(band.priceAmd), shopAmd: band.shopAmd ? String(band.shopAmd) : '' })));
   }
   useEffect(() => {
     if (data) show(data[0]);
@@ -88,7 +91,7 @@ export function DeliveryPricesPage() {
     if (wrong || busy) return;
     setBusy(true);
     try {
-      show(await adminApi.saveDeliveryPricing({ pickupAddress: address.trim(), pickupPoint: point, bands: rows.map((row) => ({ uptoKm: km(row.uptoKm), priceAmd: Number(row.priceAmd) })) }));
+      show(await adminApi.saveDeliveryPricing({ pickupAddress: address.trim(), pickupPoint: point, bands: rows.map((row) => ({ uptoKm: km(row.uptoKm), priceAmd: Number(row.priceAmd), shopAmd: Number(row.shopAmd) || 0 })) }));
       setSaved(true);
     } catch (reason) {
       setProblem(errorText(reason));
@@ -108,7 +111,7 @@ export function DeliveryPricesPage() {
       </PageHead>
       <p className="adm-muted">
         Цена доставки по расстоянию от магазина до покупателя по дороге. Покупатель ставит метку на карте и сразу видит цену; курьер
-        получает эту же сумму целиком. При заказе от {formatAmd(settings.freeDeliveryFromAmd)} доставка для покупателя бесплатная, и
+        получает эту сумму за вычетом вашей доли, если вы её указали. При заказе от {formatAmd(settings.freeDeliveryFromAmd)} доставка для покупателя бесплатная, и
         курьеру платит магазин. Пока тарифов нет, доставка считается по-старому.
       </p>
 
@@ -189,6 +192,10 @@ export function DeliveryPricesPage() {
         <section className="adm-card">
           <h2>Тарифы</h2>
           {rows.length === 0 && <p className="adm-muted">Тарифов пока нет. Добавьте первый: например, до 3 км за 800 ֏.</p>}
+          <p className="adm-muted">
+            «Цена» — сколько платит покупатель. «Из них магазину» — ваша доля: курьер видит и получает цену за вычетом этой суммы. Покупатель долю
+            не видит. Пусто — вся цена идёт курьеру.
+          </p>
           <ul className="adm-bands">
             {rows.map((row, index) => (
               <li key={index}>
@@ -212,6 +219,19 @@ export function DeliveryPricesPage() {
                     onChange={(event) => change(index, { priceAmd: event.target.value.replace(/[^\d]/g, '').slice(0, 6) })}
                   />
                 </label>
+                <label>
+                  <span className="field__label">Из них магазину, ֏</span>
+                  <input
+                    className="field__input"
+                    inputMode="numeric"
+                    value={row.shopAmd}
+                    placeholder="0"
+                    onChange={(event) => change(index, { shopAmd: event.target.value.replace(/[^\d]/g, '').slice(0, 6) })}
+                  />
+                </label>
+                {row.priceAmd !== '' && Number(row.shopAmd) > 0 && Number(row.shopAmd) <= Number(row.priceAmd) && (
+                  <span className="adm-muted adm-bands__pay">Курьеру: {formatAmd(Number(row.priceAmd) - Number(row.shopAmd))}</span>
+                )}
                 <button
                   type="button"
                   className="btn adm-danger"
@@ -231,7 +251,7 @@ export function DeliveryPricesPage() {
               className="btn"
               onClick={() => {
                 setSaved(false);
-                setRows((list) => [...list, { uptoKm: '', priceAmd: '' }]);
+                setRows((list) => [...list, { uptoKm: '', priceAmd: '', shopAmd: '' }]);
               }}
             >
               Добавить тариф

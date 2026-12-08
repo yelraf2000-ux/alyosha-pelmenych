@@ -1,4 +1,5 @@
 import {
+  courierPay,
   DELIVERY_CODE_ATTEMPTS,
   DELIVERY_NOTES_MAX,
   NOVICE_MAX_ORDER_AMD,
@@ -132,12 +133,18 @@ export async function offerDelivery(db: Db, orderId: number, input: DeliveryOffe
       .where(and(eq(couriers.status, 'approved'), eq(couriers.isFavourite, true)))
       .limit(1);
 
+    // Priced by distance: the band's price, whatever was typed. Otherwise what the owner named.
+    const priceAmd = order.courierFeeAmd ?? input.feeAmd;
+    // The shop's share: as the owner wrote it now, else the band's. Never more than the price.
+    const shopAmd = Math.min(input.shopAmd ?? order.deliveryShopAmd ?? 0, priceAmd);
+    if (shopAmd !== (order.deliveryShopAmd ?? 0)) await tx.update(orders).set({ deliveryShopAmd: shopAmd }).where(eq(orders.id, orderId));
+
     const [row] = await tx
       .insert(deliveries)
       .values({
         orderId,
-        // Priced by distance: the band's price, whatever was typed. Otherwise what the owner named.
-        feeAmd: order.courierFeeAmd ?? input.feeAmd,
+        // What the courier is offered and paid: the price less the shop's share.
+        feeAmd: courierPay(priceAmd, shopAmd),
         area: input.area || null,
         onlyCourierId: input.courierId,
         widenedAt: input.courierId === null && favourite ? null : new Date(),

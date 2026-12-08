@@ -275,6 +275,7 @@ export function OrderPage() {
           <p>
             По дороге от магазина: <strong>{formatDistance(order.deliveryDistanceM)}</strong>. Доставка по тарифу:{' '}
             <strong>{formatAmd(order.courierFeeAmd)}</strong>
+            {order.deliveryShopAmd ? `, из них магазину ${formatAmd(order.deliveryShopAmd)}` : ''}
             {order.deliveryFeeAmd === 0 && ' (для покупателя бесплатно, курьеру платит магазин)'}.
           </p>
         )}

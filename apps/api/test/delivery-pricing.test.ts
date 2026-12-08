@@ -206,6 +206,57 @@ describe('an order priced by distance', () => {
   });
 });
 
+describe("the shop's share of a delivery", () => {
+  const SHARED = [
+    { uptoKm: 3, priceAmd: 800 },
+    { uptoKm: 6, priceAmd: 1500, shopAmd: 300 },
+  ];
+  const offer = (id: number, payload: object) => asAdmin({ method: 'POST', url: `/api/admin/orders/${id}/delivery`, payload });
+
+  it('is kept with the bands, never more than the price, and never told to buyers', async () => {
+    expect((await savePricing({ pickupPoint: SHOP, bands: [{ uptoKm: 3, priceAmd: 800, shopAmd: 900 }] })).statusCode).toBe(400);
+    expect((await savePricing({ pickupPoint: SHOP, bands: SHARED })).json().bands).toEqual(SHARED);
+
+    const seen = (await ctx.app.inject({ url: '/api/delivery-pricing' })).json();
+    expect(seen.bands).toEqual([
+      { uptoKm: 3, priceAmd: 800 },
+      { uptoKm: 6, priceAmd: 1500 },
+    ]);
+    expect((await quote(north(4.5))).json()).toEqual({ ok: true, distanceM: expect.any(Number), priceAmd: 1500 });
+  });
+
+  it('comes off what the courier is offered, while the buyer pays the whole price', async () => {
+    await savePricing({ pickupPoint: SHOP, bands: SHARED });
+    const { response } = await order(north(4.5));
+    expect(response.json().order).toMatchObject({ deliveryFeeAmd: 1500, totalAmd: 4000 });
+    expect(await lastOrder()).toMatchObject({ courierFeeAmd: 1500, deliveryShopAmd: 300 });
+
+    const sent = await offer(1, { feeAmd: 1, area: '', courierId: null });
+    expect(sent.statusCode).toBe(200);
+    expect((sent.json() as AdminOrder).delivery!.feeAmd).toBe(1200);
+  });
+
+  it("is the owner's to change for one order as he sends it out", async () => {
+    await savePricing({ pickupPoint: SHOP, bands: SHARED });
+    await order(north(4.5));
+    const sent = (await offer(1, { feeAmd: 1, shopAmd: 500, area: '', courierId: null })).json() as AdminOrder;
+    expect(sent.delivery!.feeAmd).toBe(1000);
+    expect(sent.deliveryShopAmd).toBe(500);
+    // The buyer's side does not move.
+    expect(sent.deliveryFeeAmd).toBe(1500);
+  });
+
+  it('works for an order priced the old way too, and never takes more than the price', async () => {
+    await order(null);
+    await order(null);
+    const first = (await offer(1, { feeAmd: 1500, shopAmd: 300, area: '', courierId: null })).json() as AdminOrder;
+    expect(first.delivery!.feeAmd).toBe(1200);
+    const second = (await offer(2, { feeAmd: 1000, shopAmd: 5000, area: '', courierId: null })).json() as AdminOrder;
+    expect(second.delivery!.feeAmd).toBe(0);
+    expect(second.deliveryShopAmd).toBe(1000);
+  });
+});
+
 describe('the district of a pin', () => {
   it("is the one of Yerevan the point is in, in the shop's own spelling", () => {
     expect(districtAt({ lat: 40.1777, lng: 44.5126 })).toBe('Кентрон');

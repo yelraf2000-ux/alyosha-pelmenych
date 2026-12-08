@@ -234,9 +234,14 @@ export interface DeliveryNote {
   createdAt: string;
 }
 
-/** The owner sends an order out: the fee, a rough «where to», and one courier or everyone. */
+/**
+ * The owner sends an order out: what the delivery costs, a rough «where to», and one courier or
+ * everyone. `feeAmd` is the price of the delivery (ignored for an order priced by distance, which
+ * has its band's); `shopAmd` is how much of it the shop keeps, and the courier is offered the rest.
+ */
 export const deliveryOfferSchema = z.object({
   feeAmd: z.number().int().min(0).max(1_000_000),
+  shopAmd: z.number().int().min(0).max(1_000_000).optional(),
   area: z.string().trim().max(COURIER_DISTRICT_MAX),
   courierId: z.number().int().positive().nullable(),
   /** The shop's first note for the courier; he reads it once the order is his. */

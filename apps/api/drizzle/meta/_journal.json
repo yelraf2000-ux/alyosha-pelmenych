@@ -204,6 +204,13 @@
       "when": 1796738782304,
       "tag": "0028_bot_users",
       "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1796742003193,
+      "tag": "0029_order_delivery_shop",
+      "breakpoints": true
     }
   ]
 }

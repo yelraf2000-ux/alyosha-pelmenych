@@ -87,6 +87,7 @@ export async function getOrder(db: Db | Tx, id: number): Promise<AdminOrder | nu
     telegramLinked: row.telegramChatId !== null,
     deliveryDistanceM: row.deliveryDistanceM,
     courierFeeAmd: row.courierFeeAmd,
+    deliveryShopAmd: row.deliveryShopAmd,
     deliveryDistrict: districtAt(row.deliveryLat !== null && row.deliveryLng !== null ? { lat: row.deliveryLat, lng: row.deliveryLng } : null),
     delivery: await getOrderDelivery(db, id),
     updatedAt: row.updatedAt.toISOString(),
@@ -317,7 +318,7 @@ export async function editOrder(db: Db, id: number, input: ValidOrderEdit): Prom
         deliveryFeeAmd,
         deliveryExtra,
         // Collected by the buyer now: there is no road to it and no courier to pay.
-        ...(input.deliveryMethod === 'pickup' && { deliveryLat: null, deliveryLng: null, deliveryDistanceM: null, courierFeeAmd: null }),
+        ...(input.deliveryMethod === 'pickup' && { deliveryLat: null, deliveryLng: null, deliveryDistanceM: null, courierFeeAmd: null, deliveryShopAmd: null }),
         totalAmd: itemsTotalAmd - discountAmd + deliveryFeeAmd,
         isPreorder: lines.some((line) => line.preorderQty > 0),
         updatedAt: new Date(),

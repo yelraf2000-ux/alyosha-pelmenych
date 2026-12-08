@@ -127,13 +127,17 @@ export const orders = pgTable(
     deliveryCode: text('delivery_code'),
     /**
      * Delivery priced by distance (services/delivery-pricing.ts): where the buyer put the pin, how
-     * far that is from the shop by road, and the price of the band it fell in, which is the
-     * courier's fee in full. All null for pickup and for an order priced the old way.
+     * far that is from the shop by road, and the price of the band it fell in (`courierFeeAmd`).
+     * All null for pickup and for an order priced the old way.
+     *
+     * `deliveryShopAmd`: how much of the delivery's price the shop keeps, from the band or as the
+     * owner wrote it when sending the order out; the courier is paid the price less this.
      */
     deliveryLat: doublePrecision('delivery_lat'),
     deliveryLng: doublePrecision('delivery_lng'),
     deliveryDistanceM: integer('delivery_distance_m'),
     courierFeeAmd: integer('courier_fee_amd'),
+    deliveryShopAmd: integer('delivery_shop_amd'),
     /** Some of it is made to order: see `order_items.preorder_qty`. */
     isPreorder: boolean('is_preorder').notNull().default(false),
     status: orderStatus('status').notNull().default('new'),

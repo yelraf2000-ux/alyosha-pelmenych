@@ -1,8 +1,9 @@
 // What delivery costs, by how far it is by road from the shop to the buyer.
 //
 // The owner sets bands: up to so many kilometres, so much. The band an order falls in is what
-// the buyer pays for delivery (nothing above the free-delivery threshold) and, in full, what the
-// courier is paid. Past the last band the shop does not deliver. The distance itself is worked
+// the buyer pays for delivery (nothing above the free-delivery threshold). The courier is paid
+// that price less the shop's share of it, which the owner may set for each band (and change for
+// one order when he sends it out). Past the last band the shop does not deliver. The distance itself is worked
 // out by the server (apps/api/src/services/roads.ts), never taken from the buyer's browser.
 
 import { z } from 'zod';
@@ -16,6 +17,8 @@ export interface DeliveryBand {
   /** The band covers every distance up to and including this many kilometres. */
   uptoKm: number;
   priceAmd: number;
+  /** How much of the price the shop keeps; the courier is paid the rest. Left out: nothing. Never shown to buyers. */
+  shopAmd?: number;
 }
 
 export interface DeliveryPricing {
@@ -36,10 +39,14 @@ export const deliveryPricingSchema = z.object({
   pickupPoint: geoPointSchema.nullable(),
   bands: z
     .array(
-      z.object({
-        uptoKm: z.number().positive().max(100),
-        priceAmd: z.number().int().min(0).max(1_000_000),
-      }),
+      z
+        .object({
+          uptoKm: z.number().positive().max(100),
+          priceAmd: z.number().int().min(0).max(1_000_000),
+          shopAmd: z.number().int().min(0).max(1_000_000).optional(),
+        })
+        // The shop cannot keep more than the delivery costs.
+        .refine((band) => (band.shopAmd ?? 0) <= band.priceAmd),
     )
     .max(DELIVERY_BANDS_MAX)
     // Each band has to reach further than the one before it.
@@ -59,6 +66,16 @@ export type AdminDeliveryPricing = DeliveryPricing & { pickupAddress: string; ro
 /** Whether delivery is priced by distance at all: it needs a starting point and at least one band. */
 export function pricesByDistance(pricing: DeliveryPricing): boolean {
   return pricing.pickupPoint !== null && pricing.bands.length > 0;
+}
+
+/** The bands as buyers may see them: without the shop's share. */
+export function publicBands(bands: readonly DeliveryBand[]): DeliveryBand[] {
+  return bands.map(({ uptoKm, priceAmd }) => ({ uptoKm, priceAmd }));
+}
+
+/** What the courier is paid out of a delivery price, once the shop has kept its share. */
+export function courierPay(priceAmd: number, shopAmd: number | null | undefined): number {
+  return Math.max(0, priceAmd - Math.max(0, shopAmd ?? 0));
 }
 
 /** The band a road distance falls in; null past the last one. */
