@@ -67,7 +67,7 @@ export default function CustomPage() {
   const [submitting, setSubmitting] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   /** Set once the request is in: the link to the shop's Telegram bot for it, or null if there is no bot. */
-  const [sent, setSent] = useState<{ telegramLink: string | null } | null>(null);
+  const [sent, setSent] = useState<{ telegramLink: string | null; telegramLinked?: boolean } | null>(null);
 
   const bases = useMemo(() => optionLines(settings?.customBases ?? ''), [settings]);
   const offeredModifiers = useMemo(() => optionLines(settings?.customModifiers ?? ''), [settings]);
@@ -83,7 +83,7 @@ export default function CustomPage() {
         </div>
         <h1>{t.custom.sentTitle}</h1>
         <p className="lead">{t.custom.sentText}</p>
-        <TelegramFollow link={sent.telegramLink} />
+        <TelegramFollow link={sent.telegramLink} linked={sent.telegramLinked} />
         <div className="success__links">
           <Link to="/" className="btn btn--primary">
             {t.success.toHome}
@@ -145,7 +145,7 @@ export default function CustomPage() {
         website,
       });
       if (result.ok) {
-        setSent({ telegramLink: result.telegramLink });
+        setSent({ telegramLink: result.telegramLink, telegramLinked: result.telegramLinked });
         window.scrollTo({ top: 0 });
       } else {
         setFailure(result.error === 'rate_limited' ? t.checkout.rateLimited : t.custom.failed);

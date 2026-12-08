@@ -453,3 +453,19 @@ export const deliveryPoints = pgTable(
   },
   (t) => [index('delivery_points_delivery_idx').on(t.deliveryId, t.id)],
 );
+
+/**
+ * Who has pressed Start in the shop's bot, by @username (services/buyer-bot.ts). The bot may write
+ * to these chats, so an order placed with one of these usernames is linked to its chat at once,
+ * without the link on the thank-you page. Telegram names a person by a number; the username is
+ * what he had the last time he wrote to the bot, kept in lower case.
+ */
+export const botUsers = pgTable(
+  'bot_users',
+  {
+    chatId: bigint('chat_id', { mode: 'number' }).primaryKey(),
+    username: text('username').notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex('bot_users_username_unique').on(t.username)],
+);

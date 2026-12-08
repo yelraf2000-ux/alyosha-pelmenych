@@ -194,6 +194,9 @@ export const ru = {
   // The shop's Telegram bot (components/TelegramFollow.tsx).
   telegram: {
     follow: 'Получать уведомления в Telegram',
+    sent: 'Мы написали вам в Telegram',
+    sentHint: 'Проверьте чат с нашим ботом: туда придут все новости о заказе. Сообщения нет?',
+    sentOpen: 'Откройте бота',
     followHint: 'Откроется наш бот: нажмите в нём «Запустить» (Start), и он будет сообщать, как продвигается заказ.',
   },
 

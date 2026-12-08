@@ -695,7 +695,7 @@ describe('«Свой рецепт» requests', () => {
   it('stores a recipe, tells the owner, and shows it in the admin with the count of new ones', async () => {
     const response = await send(recipe());
     expect(response.statusCode).toBe(201);
-    expect(response.json()).toEqual({ ok: true, telegramLink: expect.stringMatching(/^https:\/\/t\.me\/test_shop_bot\?start=r[\w-]{22}$/) });
+    expect(response.json()).toEqual({ ok: true, telegramLink: expect.stringMatching(/^https:\/\/t\.me\/test_shop_bot\?start=r[\w-]{22}$/), telegramLinked: false });
     expect(ctx.sent.customOrders).toEqual(['Пельмени Рафа']);
 
     const list = (await asAdmin({ url: '/api/admin/custom-orders' })).json();
@@ -783,6 +783,86 @@ describe('the Telegram bot for buyers', () => {
     expect(response.statusCode).toBe(201);
     return response.json().order as { telegramLink: string };
   }
+
+  /** The same, from an account that has a @username. */
+  const sayAs = (username: string | undefined, text: string, chatId = 777) =>
+    ctx.app.inject({
+      method: 'POST',
+      url: '/api/telegram/webhook',
+      headers: { 'x-telegram-bot-api-secret-token': TEST_WEBHOOK_SECRET },
+      payload: { update_id: 1, message: { message_id: 1, text, chat: { id: chatId, type: 'private', username } } },
+    });
+  /** Lets what the route sends without waiting for it go out. */
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 50));
+  async function orderAs(customerTelegram: string | null) {
+    const id = await addProduct(ctx.db, { name: 'Пельмени', priceAmd: 2400, stockQty: 20 });
+    const response = await postOrder(ctx.app, orderBody([{ productId: id, qty: 2 }], { customerTelegram }));
+    expect(response.statusCode).toBe(201);
+    await settle();
+    return response.json().order as { telegramLink: string; telegramLinked: boolean };
+  }
+
+  it('links an order to the buyer by the @username they typed, when that account has pressed Start before', async () => {
+    await sayAs('Hungry_Buyer', '/start');
+    ctx.sent.buyer.length = 0;
+
+    const order = await orderAs('@hungry_buyer');
+    expect(order.telegramLinked).toBe(true);
+    // The link stays, as a spare way in.
+    expect(order.telegramLink).toContain('?start=o');
+    expect(ctx.sent.buyer).toHaveLength(1);
+    expect(ctx.sent.buyer[0]).toMatchObject({ chatId: 777 });
+    expect(ctx.sent.buyer[0]!.text).toContain('Мы получили ваш заказ');
+    expect(ctx.sent.buyer[0]!.text).toContain('Пельмени × 2');
+    expect((await asAdmin({ url: '/api/admin/orders/1' })).json().telegramLinked).toBe(true);
+
+    // And the changes of status follow, with no link pressed.
+    await asAdmin({ method: 'PATCH', url: '/api/admin/orders/1', payload: { status: 'confirmed' } });
+    await settle();
+    expect(ctx.sent.buyer).toHaveLength(2);
+  });
+
+  it('leaves the link to press for a @username the bot has never heard from, or none at all', async () => {
+    await sayAs('someone_else', '/start');
+    ctx.sent.buyer.length = 0;
+
+    expect((await orderAs('@hungry_buyer')).telegramLinked).toBe(false);
+    expect((await orderAs(null)).telegramLinked).toBe(false);
+    expect(ctx.sent.buyer).toHaveLength(0);
+    expect((await asAdmin({ url: '/api/admin/orders/1' })).json().telegramLinked).toBe(false);
+  });
+
+  it('follows a @username to the account that has it now, and forgets one that was taken off', async () => {
+    await sayAs('hungry_buyer', '/start', 111);
+    // The name moved to another account; the first one has none now.
+    await sayAs('hungry_buyer', '/start', 222);
+    ctx.sent.buyer.length = 0;
+    expect((await orderAs('hungry_buyer')).telegramLinked).toBe(true);
+    expect(ctx.sent.buyer[0]).toMatchObject({ chatId: 222 });
+
+    await sayAs(undefined, 'привет', 222);
+    ctx.sent.buyer.length = 0;
+    expect((await orderAs('hungry_buyer')).telegramLinked).toBe(false);
+    expect(ctx.sent.buyer).toHaveLength(0);
+  });
+
+  it('links a recipe request by @username the same way', async () => {
+    await sayAs('hungry_buyer', '/start', 888);
+    ctx.sent.buyer.length = 0;
+    await ctx.db.execute(sql`INSERT INTO settings (key, value) VALUES ('custom_bases', 'Говядина') ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`);
+    const response = await ctx.app.inject({
+      method: 'POST',
+      url: '/api/custom-orders',
+      payload: {
+        recipeName: 'Острые', base: 'Говядина', modifiers: [], spices: [], weightGrams: 2000,
+        customerName: 'Тест', customerPhone: '+374 91 123456', customerTelegram: '@hungry_buyer', comment: null, website: '',
+      },
+    });
+    await settle();
+    expect(response.json().telegramLinked).toBe(true);
+    expect(ctx.sent.buyer[0]).toMatchObject({ chatId: 888 });
+    expect(ctx.sent.buyer[0]!.text).toContain('Мы получили ваш рецепт');
+  });
 
   it('greets the buyer who follows the link with their order, and then reports every change of status', async () => {
     await ctx.db.execute(sql`INSERT INTO settings (key, value) VALUES ('telegram_contact', 'alyosha_personal')`);

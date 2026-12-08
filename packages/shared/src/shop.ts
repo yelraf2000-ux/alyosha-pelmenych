@@ -155,7 +155,7 @@ export interface CustomOrderInput {
 }
 
 export type SubmitCustomOrderResult =
-  | { ok: true; /** See `OrderView.telegramLink`. */ telegramLink: string | null }
+  | { ok: true; /** See `OrderView.telegramLink`. */ telegramLink: string | null; /** See `OrderView.telegramLinked`. */ telegramLinked?: boolean }
   | { ok: false; error: 'invalid' | 'rate_limited' | 'unavailable' };
 
 /** The options written in a settings field, one per line: trimmed, without blanks or repeats. */
@@ -216,6 +216,11 @@ export interface OrderView {
    * message at every change of the order's status. null while the bot is not connected.
    */
   telegramLink: string | null;
+  /**
+   * The @username the buyer typed has pressed Start in the bot before: the order is already tied
+   * to that chat and the bot has written there, so the link is only a spare way in.
+   */
+  telegramLinked?: boolean;
   /**
    * Four digits the buyer tells the courier at the door; the courier cannot mark the order
    * delivered without them. null for an order the buyer collects himself.

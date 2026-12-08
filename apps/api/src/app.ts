@@ -33,7 +33,9 @@ import {
   chatIdText,
   contactButton,
   customLinkedText,
+  linkByUsername,
   linkChat,
+  rememberBotUser,
   orderBotLink,
   orderLinkedText,
   UNKNOWN_ORDER_TEXT,
@@ -233,11 +235,24 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
       return result;
     }
 
+    // A buyer whose @username has pressed Start in the bot before needs no link: the order is his chat's at once.
+    const chatId = buyerBot ? await linkByUsername(db, 'order', result.id, result.customer.telegram).catch(() => null) : null;
+
     // After commit, and not awaited: a slow or failing Telegram must not delay or fail the order.
-    void getOrder(db, result.id).then((placed) => placed && notifier.orderPlaced(placed));
+    void getOrder(db, result.id).then(async (placed) => {
+      if (!placed) return;
+      void notifier.orderPlaced(placed);
+      if (buyerBot && chatId !== null) {
+        const settings = await getSettings(db);
+        void buyerBot.send(chatId, orderLinkedText(placed, settings), contactButton(settings));
+      }
+    });
 
     reply.code(201);
-    return { ok: true, order: { ...result.order, telegramLink: orderBotLink(buyerBot, result.notifyToken, 'order') } };
+    return {
+      ok: true,
+      order: { ...result.order, telegramLink: orderBotLink(buyerBot, result.notifyToken, 'order'), telegramLinked: chatId !== null },
+    };
   });
 
   // The bands and the shop's point: the checkout shows what delivery costs before the order is sent.
@@ -284,8 +299,12 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
       return result;
     }
     void notifier.customOrderPlaced(result.order);
+    const chatId = buyerBot ? await linkByUsername(db, 'custom', result.order.id, result.order.customerTelegram).catch(() => null) : null;
+    if (buyerBot && chatId !== null) {
+      void getSettings(db).then((settings) => buyerBot.send(chatId, customLinkedText(result.order, settings), contactButton(settings)));
+    }
     reply.code(201);
-    return { ok: true, telegramLink: orderBotLink(buyerBot, result.notifyToken, 'custom') };
+    return { ok: true, telegramLink: orderBotLink(buyerBot, result.notifyToken, 'custom'), telegramLinked: chatId !== null };
   });
 
   // Telegram calls this for every message sent to the bot and every button pressed in it.
@@ -304,7 +323,7 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
     }
 
     const update = request.body as {
-      message?: { text?: unknown; chat?: { id?: unknown; type?: unknown } };
+      message?: { text?: unknown; chat?: { id?: unknown; type?: unknown; username?: unknown } };
       callback_query?: Parameters<typeof handleAdminCallback>[2];
     } | null;
 
@@ -318,6 +337,12 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
     const chatId = message?.chat?.id;
     const text = message?.text;
     if (typeof chatId !== 'number' || typeof text !== 'string') return { ok: true };
+    // Whoever writes to the bot in private can be written to: remembered by @username, so that an
+    // order placed with it later is linked without the link.
+    if (message?.chat?.type === 'private') {
+      const username = typeof message.chat.username === 'string' ? message.chat.username : null;
+      await rememberBotUser(db, chatId, username).catch(() => undefined);
+    }
     // «/orders», or «/orders@our_bot» as Telegram writes it in a group.
     const command = (name: string) => new RegExp(`^/${name}(?:@[A-Za-z0-9_]+)?[ ]*$`).test(text);
 

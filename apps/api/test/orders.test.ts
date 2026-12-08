@@ -149,6 +149,7 @@ describe('order contents', () => {
       isPreorder: false,
       deliveryAddress: null,
       telegramLink: expect.stringMatching(/^https:\/\/t\.me\/test_shop_bot\?start=o[\w-]{22}$/),
+      telegramLinked: false,
       // A pickup order: nobody to tell a code to.
       deliveryCode: null,
     });

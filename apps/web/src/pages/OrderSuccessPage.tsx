@@ -58,7 +58,7 @@ export default function OrderSuccessPage() {
           <p className="success__code-hint">{t.success.codeHint}</p>
         </div>
       )}
-      <TelegramFollow link={order?.telegramLink} />
+      <TelegramFollow link={order?.telegramLink} linked={order?.telegramLinked} />
 
       {order && (
         <div className="panel success__order">

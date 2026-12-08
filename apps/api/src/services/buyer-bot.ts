@@ -9,9 +9,9 @@ import {
   type Settings,
 } from '@alyosha/shared';
 import { randomBytes } from 'node:crypto';
-import { eq } from 'drizzle-orm';
+import { and, eq, ne } from 'drizzle-orm';
 import type { Db } from '../db/client';
-import { customOrders, orders } from '../db/schema';
+import { botUsers, customOrders, orders } from '../db/schema';
 import { getOrder } from './admin-orders';
 import { getCustomOrder } from './custom-orders';
 
@@ -22,6 +22,9 @@ import { getCustomOrder } from './custom-orders';
  * enough. Every order therefore gets a secret token; the thank-you page links to
  * t.me/<bot>?start=<token>, and when the buyer presses Start there, Telegram tells us their chat
  * and the token. From then on the bot can write to that chat about that order.
+ *
+ * Whoever has pressed Start once is remembered by @username (`rememberBotUser`). A later order
+ * placed with that username needs no link: it is tied to the chat at once (`linkByUsername`).
  */
 export interface BuyerBot {
   /** The bot's username, without @. */
@@ -102,6 +105,37 @@ export async function linkChat(db: Db, payload: string, chatId: number): Promise
     return order ? { kind: 'custom', order } : null;
   }
   return null;
+}
+
+/**
+ * Notes who a private chat with the bot belongs to. `username` as Telegram gives it, without @;
+ * a person who has none (or took it off) is forgotten, and a username that moved to another
+ * account goes with it.
+ */
+export async function rememberBotUser(db: Db, chatId: number, username: string | null): Promise<void> {
+  const name = username?.toLowerCase() ?? null;
+  if (!name) {
+    await db.delete(botUsers).where(eq(botUsers.chatId, chatId));
+    return;
+  }
+  await db.delete(botUsers).where(and(eq(botUsers.username, name), ne(botUsers.chatId, chatId)));
+  await db
+    .insert(botUsers)
+    .values({ chatId, username: name })
+    .onConflictDoUpdate({ target: botUsers.chatId, set: { username: name, updatedAt: new Date() } });
+}
+
+/**
+ * Ties a just placed order to the chat of the @username the buyer typed, if that account has ever
+ * pressed Start in the bot. The chat, or null when the bot does not know the name.
+ */
+export async function linkByUsername(db: Db, kind: 'order' | 'custom', id: number, username: string | null): Promise<number | null> {
+  if (!username) return null;
+  const [known] = await db.select({ chatId: botUsers.chatId }).from(botUsers).where(eq(botUsers.username, username.replace(/^@/, '').toLowerCase()));
+  if (!known) return null;
+  if (kind === 'order') await db.update(orders).set({ telegramChatId: known.chatId }).where(eq(orders.id, id));
+  else await db.update(customOrders).set({ telegramChatId: known.chatId }).where(eq(customOrders.id, id));
+  return known.chatId;
 }
 
 export async function orderChatId(db: Db, id: number): Promise<number | null> {
