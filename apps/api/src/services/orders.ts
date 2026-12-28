@@ -1,6 +1,7 @@
 import {
   calcDeliveryFee,
   isDeliveryExtra,
+  optionLines,
   type OrderView,
   type PromoProblem,
   type StockShortage,
@@ -8,7 +9,7 @@ import {
 } from '@alyosha/shared';
 import { eq, inArray, sql } from 'drizzle-orm';
 import type { Db } from '../db/client';
-import { orderItems, orders, products } from '../db/schema';
+import { orderItems, orderRecipes, orders, products } from '../db/schema';
 import { newNotifyToken } from './buyer-bot';
 import { newDeliveryCode } from './delivery-code';
 import { getDeliveryPricing, quoteBand, quoteDelivery } from './delivery-pricing';
@@ -22,7 +23,9 @@ export type PlaceOrderResult =
   | { ok: false; error: 'insufficient_stock'; shortages: StockShortage[] }
   | { ok: false; error: 'promo'; problem: PromoProblem }
   /** Past the last delivery band, or off the roads the shop knows. */
-  | { ok: false; error: 'too_far' };
+  | { ok: false; error: 'too_far' }
+  /** The recipe names an option the shop does not offer (any more). */
+  | { ok: false; error: 'recipe_unavailable' };
 
 export interface OrderCustomer {
   name: string;
@@ -45,6 +48,9 @@ export interface OrderCustomer {
  * With pre-orders on (the default), more than the stock is not a shortage: what is in stock is
  * taken from it, and the rest of the line is made to order (`preorderQty`). Stock never goes
  * below zero either way. A hidden product can never be ordered.
+ *
+ * «Свой рецепт» (`order.recipe`) rides along with the goods or alone. It takes no stock and has
+ * no price yet, so it adds nothing to the sums here: the owner names its price afterwards.
  */
 export async function placeOrder(db: Db, order: ValidOrder, roads: RoadDistance | null = null): Promise<PlaceOrderResult> {
   // The same product may come in twice; treat it as one line.
@@ -55,9 +61,27 @@ export async function placeOrder(db: Db, order: ValidOrder, roads: RoadDistance 
   const ids = [...wanted.keys()].sort((a, b) => a - b);
 
   return db.transaction(async (tx) => {
-    const rows = await tx.select().from(products).where(inArray(products.id, ids)).orderBy(products.id).for('update');
+    const rows = ids.length
+      ? await tx.select().from(products).where(inArray(products.id, ids)).orderBy(products.id).for('update')
+      : [];
     const byId = new Map(rows.map((row) => [row.id, row]));
     const settings = await getSettings(tx);
+
+    // Only what the shop offers right now; no bases at all is how the owner switches recipes off.
+    const recipe = order.recipe
+      ? { ...order.recipe, modifiers: [...new Set(order.recipe.modifiers)], spices: [...new Set(order.recipe.spices)] }
+      : null;
+    if (recipe) {
+      const offeredModifiers = optionLines(settings.customModifiers);
+      const offeredSpices = optionLines(settings.customSpices);
+      if (
+        !optionLines(settings.customBases).includes(recipe.base) ||
+        recipe.modifiers.some((option) => !offeredModifiers.includes(option)) ||
+        recipe.spices.some((option) => !offeredSpices.includes(option))
+      ) {
+        return { ok: false, error: 'recipe_unavailable' };
+      }
+    }
 
     // A place the shop does not deliver to ends the order before any stock moves.
     if (order.deliveryMethod === 'courier' && order.deliveryPoint) {
@@ -85,8 +109,9 @@ export async function placeOrder(db: Db, order: ValidOrder, roads: RoadDistance 
     const isPreorder = items.some((item) => item.preorderQty > 0);
 
     // Before any stock moves: a code that no longer works ends the order here, and nothing changed.
+    // A recipe alone has nothing a code could take a discount from.
     let promo: { id: number; code: string; discountAmd: number } | null = null;
-    if (order.promoCode) {
+    if (order.promoCode && items.length > 0) {
       const lines = items.map((item) => ({ ...item, category: byId.get(item.productId)!.category }));
       const outcome = await evaluatePromo(tx, order.promoCode, lines, { lock: true });
       if (!outcome.ok) return { ok: false, error: 'promo', problem: outcome.problem };
@@ -152,16 +177,19 @@ export async function placeOrder(db: Db, order: ValidOrder, roads: RoadDistance 
       })
       .returning({ id: orders.id, publicNumber: orders.publicNumber });
 
-    await tx.insert(orderItems).values(
-      items.map((item) => ({
-        orderId: created!.id,
-        productId: item.productId,
-        productNameSnapshot: item.name,
-        priceAmdSnapshot: item.priceAmd,
-        qty: item.qty,
-        preorderQty: item.preorderQty,
-      })),
-    );
+    if (items.length > 0) {
+      await tx.insert(orderItems).values(
+        items.map((item) => ({
+          orderId: created!.id,
+          productId: item.productId,
+          productNameSnapshot: item.name,
+          priceAmdSnapshot: item.priceAmd,
+          qty: item.qty,
+          preorderQty: item.preorderQty,
+        })),
+      );
+    }
+    if (recipe) await tx.insert(orderRecipes).values({ orderId: created!.id, ...recipe });
 
     return {
       ok: true,
@@ -169,6 +197,7 @@ export async function placeOrder(db: Db, order: ValidOrder, roads: RoadDistance 
       order: {
         publicNumber: created!.publicNumber,
         items,
+        recipe: recipe ? { ...recipe, priceAmd: null } : null,
         itemsTotalAmd,
         discountAmd,
         promoCode: promo?.code ?? null,

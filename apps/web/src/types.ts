@@ -9,6 +9,7 @@ export type {
   OrderView,
   Product,
   PromoCheckResult,
+  RecipeInput,
   PromoProblem,
   Settings,
   SoldCount,

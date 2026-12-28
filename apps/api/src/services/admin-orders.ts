@@ -16,7 +16,7 @@ import {
 } from '@alyosha/shared';
 import { and, asc, count, desc, eq, inArray, isNotNull, ne, sql } from 'drizzle-orm';
 import type { Db, Tx } from '../db/client';
-import { customOrders, orderItems, orders, products, promoCodes } from '../db/schema';
+import { customOrders, orderItems, orderRecipes, orders, products, promoCodes } from '../db/schema';
 import { getOrderDelivery } from './deliveries';
 import { districtAt } from './districts';
 import { expensesInPeriod } from './expenses';
@@ -30,7 +30,9 @@ const itemsCount = sql<number>`(
   select coalesce(sum(oi.qty), 0)::int from order_items oi where oi.order_id = orders.id
 )`;
 
-function toSummary(row: OrderRow, items: number): AdminOrderSummary {
+const recipeNameOf = sql<string | null>`(select r.recipe_name from order_recipes r where r.order_id = orders.id)`;
+
+function toSummary(row: OrderRow, items: number, recipeName: string | null): AdminOrderSummary {
   return {
     id: row.id,
     publicNumber: row.publicNumber,
@@ -40,6 +42,7 @@ function toSummary(row: OrderRow, items: number): AdminOrderSummary {
     deliveryMethod: row.deliveryMethod,
     totalAmd: row.totalAmd,
     itemsCount: items,
+    recipeName,
     isPreorder: row.isPreorder,
     ownerNote: row.ownerNote,
     createdAt: row.createdAt.toISOString(),
@@ -51,24 +54,36 @@ export async function listOrders(
   options: { status?: OrderStatus; limit: number; offset: number },
 ): Promise<AdminOrderSummary[]> {
   const rows = await db
-    .select({ order: orders, itemsCount })
+    .select({ order: orders, itemsCount, recipeName: recipeNameOf })
     .from(orders)
     .where(options.status ? eq(orders.status, options.status) : sql`true`)
     .orderBy(desc(orders.createdAt), desc(orders.id))
     .limit(options.limit)
     .offset(options.offset);
-  return rows.map((row) => toSummary(row.order, row.itemsCount));
+  return rows.map((row) => toSummary(row.order, row.itemsCount, row.recipeName));
 }
 
 export async function getOrder(db: Db | Tx, id: number): Promise<AdminOrder | null> {
   const [row] = await db.select().from(orders).where(eq(orders.id, id));
   if (!row) return null;
   const items = await db.select().from(orderItems).where(eq(orderItems.orderId, id)).orderBy(asc(orderItems.id));
+  const [recipe] = await db.select().from(orderRecipes).where(eq(orderRecipes.orderId, id));
   return {
     ...toSummary(
       row,
       items.reduce((sum, item) => sum + item.qty, 0),
+      recipe?.recipeName ?? null,
     ),
+    recipe: recipe
+      ? {
+          recipeName: recipe.recipeName,
+          base: recipe.base,
+          modifiers: recipe.modifiers,
+          spices: recipe.spices,
+          weightGrams: recipe.weightGrams,
+          priceAmd: recipe.priceAmd,
+        }
+      : null,
     customerTelegram: row.customerTelegram,
     comment: row.comment,
     deliveryAddress: row.deliveryAddress,
@@ -190,8 +205,11 @@ export async function changeOrderStatus(db: Db, id: number, next: OrderStatus): 
 
 export type EditOrderResult =
   | { ok: true; order: AdminOrder }
-  /** `items_locked`: a completed or cancelled order keeps its goods as they were. */
-  | { ok: false; error: 'not_found' | 'items_locked' }
+  /**
+   * `items_locked`: a completed or cancelled order keeps its goods as they were.
+   * `empty`: an order must keep some goods, unless it carries a recipe.
+   */
+  | { ok: false; error: 'not_found' | 'items_locked' | 'empty' }
   | { ok: false; error: 'insufficient_stock'; shortages: StockShortage[] };
 
 /**
@@ -210,6 +228,8 @@ export async function editOrder(db: Db, id: number, input: ValidOrderEdit): Prom
     const [order] = await tx.select().from(orders).where(eq(orders.id, id)).for('update');
     if (!order) return { ok: false, error: 'not_found' };
     const items = await tx.select().from(orderItems).where(eq(orderItems.orderId, id)).orderBy(asc(orderItems.id));
+    const [recipe] = await tx.select().from(orderRecipes).where(eq(orderRecipes.orderId, id));
+    if (input.items.length === 0 && !recipe) return { ok: false, error: 'empty' };
 
     const wanted = new Map(input.items.map((item) => [item.productId, item.qty]));
     const sameGoods = items.length === wanted.size && items.every((item) => wanted.get(item.productId) === item.qty);
@@ -262,25 +282,28 @@ export async function editOrder(db: Db, id: number, input: ValidOrderEdit): Prom
 
       for (const [productId, delta] of moves) await moveStock(tx, productId, delta);
       await tx.delete(orderItems).where(eq(orderItems.orderId, id));
-      await tx.insert(orderItems).values(
-        next.map((line) => ({
-          orderId: id,
-          productId: line.productId,
-          productNameSnapshot: line.name,
-          priceAmdSnapshot: line.priceAmd,
-          qty: line.qty,
-          preorderQty: line.preorderQty,
-        })),
-      );
+      if (next.length > 0) {
+        await tx.insert(orderItems).values(
+          next.map((line) => ({
+            orderId: id,
+            productId: line.productId,
+            productNameSnapshot: line.name,
+            priceAmdSnapshot: line.priceAmd,
+            qty: line.qty,
+            preorderQty: line.preorderQty,
+          })),
+        );
+      }
       lines = next;
     }
 
-    const itemsTotalAmd = lines.reduce((sum, line) => sum + line.priceAmd * line.qty, 0);
+    // The recipe's price, once the owner has named it, counts with the goods.
+    const itemsTotalAmd = lines.reduce((sum, line) => sum + line.priceAmd * line.qty, 0) + (recipe?.priceAmd ?? 0);
 
     let discountAmd = order.discountAmd;
     if (!sameGoods && order.promoCodeId !== null) {
       const [promo] = await tx.select().from(promoCodes).where(eq(promoCodes.id, order.promoCodeId));
-      if (promo) {
+      if (promo && lines.length > 0) {
         const categories = await tx
           .select({ id: products.id, category: products.category })
           .from(products)
@@ -325,6 +348,38 @@ export async function editOrder(db: Db, id: number, input: ValidOrderEdit): Prom
       })
       .where(eq(orders.id, id));
     return { ok: true, order: (await getOrder(tx, id))! };
+  });
+}
+
+/**
+ * The owner names the price of an order's recipe (null takes it away again). The price counts
+ * with the goods from then on, so the sums follow: the order's total, and delivery, which may
+ * have become free. null when the order does not exist or carries no recipe.
+ */
+export async function setRecipePrice(db: Db, id: number, priceAmd: number | null): Promise<AdminOrder | null> {
+  return db.transaction(async (tx) => {
+    const [order] = await tx.select().from(orders).where(eq(orders.id, id)).for('update');
+    if (!order) return null;
+    const updated = await tx.update(orderRecipes).set({ priceAmd }).where(eq(orderRecipes.orderId, id)).returning({ id: orderRecipes.orderId });
+    if (updated.length === 0) return null;
+
+    const items = await tx.select().from(orderItems).where(eq(orderItems.orderId, id));
+    const itemsTotalAmd = items.reduce((sum, item) => sum + item.priceAmdSnapshot * item.qty, 0) + (priceAmd ?? 0);
+    const discountAmd = Math.min(order.discountAmd, itemsTotalAmd);
+    const settings = await getSettings(tx);
+    // As when the goods change: a delivery priced by distance keeps its band.
+    const byDistance = order.deliveryMethod === 'courier' && order.courierFeeAmd !== null;
+    const deliveryFeeAmd = byDistance
+      ? itemsTotalAmd >= settings.freeDeliveryFromAmd
+        ? 0
+        : order.courierFeeAmd!
+      : calcDeliveryFee(order.deliveryMethod, itemsTotalAmd, settings);
+    const deliveryExtra = byDistance ? false : isDeliveryExtra(order.deliveryMethod, itemsTotalAmd, settings);
+    await tx
+      .update(orders)
+      .set({ itemsTotalAmd, discountAmd, deliveryFeeAmd, deliveryExtra, totalAmd: itemsTotalAmd - discountAmd + deliveryFeeAmd, updatedAt: new Date() })
+      .where(eq(orders.id, id));
+    return getOrder(tx, id);
   });
 }
 

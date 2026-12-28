@@ -65,11 +65,15 @@ export const orderInputSchema = z
           qty: z.number().int().min(1).max(999),
         }),
       )
-      .min(1)
       .max(50),
+    /** «Свой рецепт» ordered with the goods, or alone. */
+    recipe: z.lazy(() => recipeSchema).nullish(),
     promoCode: z.string().trim().max(40).nullish(),
   })
   .superRefine((order, ctx) => {
+    if (order.items.length === 0 && !order.recipe) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['items'], message: 'nothing ordered' });
+    }
     if (order.deliveryMethod === 'courier' && !order.deliveryAddress) {
       ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['deliveryAddress'], message: 'address required for courier' });
     }
@@ -83,7 +87,7 @@ const optionSchema = z.string().trim().min(1).max(80);
  * A «Свой рецепт» request. Whether the chosen options are ones the shop offers is checked by the
  * API against its settings; here only the shape and the weight.
  */
-export const customOrderSchema = z.object({
+const recipeShape = {
   recipeName: z.string().trim().min(1).max(CUSTOM_NAME_MAX),
   base: optionSchema,
   modifiers: z.array(optionSchema).max(40),
@@ -94,6 +98,13 @@ export const customOrderSchema = z.object({
     .min(CUSTOM_MIN_GRAMS)
     .max(CUSTOM_MAX_GRAMS)
     .refine((grams) => grams % CUSTOM_STEP_GRAMS === 0, 'weight must be a whole number of steps'),
+};
+
+/** The recipe inside an order (see `orderInputSchema`). */
+export const recipeSchema = z.object(recipeShape);
+
+export const customOrderSchema = z.object({
+  ...recipeShape,
   customerName: nameSchema,
   customerPhone: phoneSchema,
   customerTelegram: telegramSchema,

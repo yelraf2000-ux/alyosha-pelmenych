@@ -3,6 +3,7 @@ import { Link, useLocation } from 'react-router-dom';
 import { Dumpling } from '../components/Dumpling';
 import { TelegramFollow } from '../components/TelegramFollow';
 import { t } from '../i18n';
+import { formatKg } from '@alyosha/shared';
 import { formatAmd } from '../lib/format';
 import { useTitle } from '../lib/useTitle';
 import { useShop } from '../state/ShopContext';
@@ -72,7 +73,14 @@ export default function OrderSuccessPage() {
                 <span>{formatAmd(item.priceAmd * item.qty)}</span>
               </li>
             ))}
+            {order.recipe && (
+              <li>
+                <span>{t.custom.cartLine(order.recipe.recipeName, formatKg(order.recipe.weightGrams))}</span>
+                <span>{order.recipe.priceAmd === null ? t.custom.priceLater : formatAmd(order.recipe.priceAmd)}</span>
+              </li>
+            )}
           </ul>
+          {order.recipe && order.recipe.priceAmd === null && <p className="muted small">{t.custom.priceLaterNote}</p>}
           {order.isPreorder && settings && <p className="buy__preorder">{t.checkout.preorderNote(settings.preorderNote)}</p>}
           <dl className="totals">
             {order.discountAmd > 0 && (
@@ -101,7 +109,12 @@ export default function OrderSuccessPage() {
             )}
             <div className="totals__total">
               <dt>{t.cart.total}</dt>
-              <dd>{order.deliveryExtra ? t.cart.plusDelivery(formatAmd(order.totalAmd)) : formatAmd(order.totalAmd)}</dd>
+              <dd>
+                {(() => {
+                  const sum = order.recipe && order.recipe.priceAmd === null ? t.custom.plusRecipe(formatAmd(order.totalAmd)) : formatAmd(order.totalAmd);
+                  return order.deliveryExtra ? t.cart.plusDelivery(sum) : sum;
+                })()}
+              </dd>
             </div>
           </dl>
         </div>

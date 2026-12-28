@@ -1,7 +1,7 @@
 // Types and helpers for the admin panel (SPEC §7). The input schemas are in admin-schemas.ts.
 
 import type { AdminDelivery } from './couriers';
-import type { Category, DeliveryMethod, Product, StockShortage } from './shop';
+import type { Category, DeliveryMethod, OrderRecipe, Product, StockShortage } from './shop';
 
 export const ORDER_STATUSES = ['new', 'confirmed', 'done', 'cancelled'] as const;
 export type OrderStatus = (typeof ORDER_STATUSES)[number];
@@ -35,6 +35,8 @@ export interface AdminOrderSummary {
   deliveryMethod: DeliveryMethod;
   totalAmd: number;
   itemsCount: number;
+  /** The name of the buyer's own recipe, when the order has one. */
+  recipeName: string | null;
   /** Some of it is made to order. */
   isPreorder: boolean;
   /** The owner's own note on the order; null when there is none. The buyer never sees it. */
@@ -55,6 +57,8 @@ export interface AdminOrder extends AdminOrderSummary {
   deliveryExtra: boolean;
   /** `preorderQty`: how many of `qty` were not in stock and are made to order. */
   items: { productId: number; name: string; priceAmd: number; qty: number; preorderQty: number }[];
+  /** The buyer's own recipe; its price is part of `itemsTotalAmd` once the owner has named it. */
+  recipe: OrderRecipe | null;
   /** The buyer pressed Start in the shop's bot: status changes reach them in Telegram. */
   telegramLinked: boolean;
   /** Metres by road from the shop, when delivery was priced by distance; null otherwise. */

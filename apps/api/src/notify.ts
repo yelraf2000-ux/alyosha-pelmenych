@@ -1,4 +1,4 @@
-import { formatAmd, formatKg, type AdminCustomOrder, type AdminOrder, type OrderStatus } from '@alyosha/shared';
+import { formatAmd, formatKg, recipeLabel, type AdminCustomOrder, type AdminOrder, type OrderStatus } from '@alyosha/shared';
 import type { Keyboard } from './services/buyer-bot';
 
 /** Messages to the shop owner (SPEC §6): every new order and every «Свой рецепт» request. */
@@ -40,17 +40,26 @@ export function formatOrderMessage(order: AdminOrder): string {
         `• ${escapeHtml(item.name)} × ${item.qty} — ${formatAmd(item.priceAmd * item.qty)}` +
         (item.preorderQty === 0 ? '' : item.preorderQty === item.qty ? ' ⏳ под заказ' : ` ⏳ под заказ: ${item.preorderQty}`),
     ),
+    ...(order.recipe
+      ? [
+          `• 👩‍🍳 ${escapeHtml(recipeLabel(order.recipe))} — ${order.recipe.priceAmd === null ? 'цена не названа' : formatAmd(order.recipe.priceAmd)}`,
+          `   Основа: ${escapeHtml(order.recipe.base)}`,
+          `   Добавки: ${order.recipe.modifiers.map(escapeHtml).join(', ') || '—'}`,
+          `   Специи: ${order.recipe.spices.map(escapeHtml).join(', ') || '—'}`,
+        ]
+      : []),
     '',
-    `Товары: ${formatAmd(order.itemsTotalAmd)}`,
+    `Товары: ${formatAmd(order.itemsTotalAmd)}${order.recipe && order.recipe.priceAmd === null ? ' + рецепт' : ''}`,
     ...(order.discountAmd > 0 ? [`Промокод ${escapeHtml(order.promoCode ?? '')}: −${formatAmd(order.discountAmd)}`] : []),
     order.deliveryMethod === 'pickup'
       ? 'Самовывоз'
       : order.deliveryExtra
         ? 'Курьер: доставка оплачивается отдельно'
         : `Курьер: ${order.deliveryFeeAmd === 0 ? 'бесплатно' : formatAmd(order.deliveryFeeAmd)}`,
-    `<b>Итого: ${formatAmd(order.totalAmd)}${order.deliveryExtra ? ' + доставка' : ''}</b>`,
+    `<b>Итого: ${formatAmd(order.totalAmd)}${order.recipe && order.recipe.priceAmd === null ? ' + рецепт' : ''}${order.deliveryExtra ? ' + доставка' : ''}</b>`,
     '',
   ];
+  if (order.recipe && order.recipe.priceAmd === null) lines.push('Назовите цену рецепта в заказе на сайте: покупатель узнает её в боте.', '');
   if (order.deliveryAddress) lines.push(`📍 ${escapeHtml(order.deliveryAddress)}`);
   lines.push(...contactLines({ name: order.customerName, phone: order.customerPhone, telegram: order.customerTelegram }));
   if (order.comment) lines.push(`💬 ${escapeHtml(order.comment)}`);

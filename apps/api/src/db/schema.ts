@@ -190,6 +190,27 @@ export const settings = pgTable('settings', {
  * no price and no stock behind it, the owner calls back to agree both. The chosen options are
  * stored as the buyer read them, so later edits of the lists in the settings do not rewrite them.
  */
+/**
+ * «Свой рецепт» inside an order: пельмени to the buyer's own recipe, ordered through the cart with
+ * an address and delivery like any goods. At most one per order. It has no price when the order
+ * comes in; once the owner names one it is part of the order's `itemsTotalAmd`.
+ */
+export const orderRecipes = pgTable(
+  'order_recipes',
+  {
+    orderId: integer('order_id')
+      .primaryKey()
+      .references(() => orders.id, { onDelete: 'cascade' }),
+    recipeName: text('recipe_name').notNull(),
+    base: text('base').notNull(),
+    modifiers: text('modifiers').array().notNull(),
+    spices: text('spices').array().notNull(),
+    weightGrams: integer('weight_grams').notNull(),
+    priceAmd: integer('price_amd'),
+  },
+  (t) => [check('order_recipes_price_non_negative', sql`${t.priceAmd} IS NULL OR ${t.priceAmd} >= 0`)],
+);
+
 export const customOrders = pgTable(
   'custom_orders',
   {

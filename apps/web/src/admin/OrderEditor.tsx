@@ -48,7 +48,8 @@ export function OrderEditor({
     phone: validatePhone(phone),
     telegram: validateTelegram(telegram),
     address: method === 'courier' && !address.trim() ? 'Укажите адрес доставки' : null,
-    lines: lines.length === 0 ? 'В заказе должен остаться хотя бы один товар' : null,
+    // An order with the buyer's own recipe may be the recipe alone.
+    lines: lines.length === 0 && !order.recipe ? 'В заказе должен остаться хотя бы один товар' : null,
   };
   const hasErrors = Object.values(errors).some(Boolean);
 
@@ -172,6 +173,11 @@ export function OrderEditor({
               Добавить
             </button>
           </div>
+        )}
+        {order.recipe && (
+          <p className="adm-muted">
+            Свой рецепт «{order.recipe.recipeName}» остаётся в заказе; его цена задаётся на странице заказа, в «Составе».
+          </p>
         )}
         {showErrors && errors.lines && <p className="field__error">{errors.lines}</p>}
         <p className="adm-muted">

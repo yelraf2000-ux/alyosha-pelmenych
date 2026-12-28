@@ -147,7 +147,7 @@ export const orderEditSchema = z
     deliveryAddress: optionalText(200),
     items: z
       .array(z.object({ productId: z.number().int().positive(), qty: z.number().int().min(1).max(999) }))
-      .min(1)
+      // Empty only for an order that is a recipe alone; the API refuses it for any other.
       .max(50),
   })
   .superRefine((order, ctx) => {

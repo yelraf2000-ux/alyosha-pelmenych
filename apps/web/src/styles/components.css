@@ -2491,3 +2491,14 @@ textarea.field__input {
   color: var(--text-muted);
   font-size: 0.9375rem;
 }
+
+/* «Свой рецепт» in the cart: a line without a photo, so its text takes the photo's place too. */
+.line--recipe .line__info {
+  grid-column: 1 / -1;
+}
+
+@media (min-width: 640px) {
+  .line--recipe .line__info {
+    grid-column: 1 / 3;
+  }
+}

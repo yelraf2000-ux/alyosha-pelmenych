@@ -11,10 +11,11 @@ import {
   type CourierOffer,
   type DeliveryOfferInput,
   type Settings,
+  recipeLabel,
 } from '@alyosha/shared';
 import { and, asc, desc, eq, inArray, isNotNull, isNull, ne, or, sql } from 'drizzle-orm';
 import type { Db, Tx } from '../db/client';
-import { couriers, deliveries, deliveryPoints, orderItems, orders, deliveryNotes } from '../db/schema';
+import { couriers, deliveries, deliveryPoints, orderItems, orderRecipes, orders, deliveryNotes } from '../db/schema';
 import { newDeliveryCode } from './delivery-code';
 
 // Deliveries: an order handed to a courier. This file is the rules and the database; who is told
@@ -376,6 +377,13 @@ async function itemsOf(db: Db, orderIds: number[]): Promise<Map<number, { name: 
     const list = map.get(row.orderId) ?? [];
     list.push({ name: row.productNameSnapshot, qty: row.qty });
     map.set(row.orderId, list);
+  }
+  // The buyer's own recipe is one more thing to carry.
+  const recipes = await db.select().from(orderRecipes).where(inArray(orderRecipes.orderId, orderIds));
+  for (const recipe of recipes) {
+    const list = map.get(recipe.orderId) ?? [];
+    list.push({ name: recipeLabel(recipe), qty: 1 });
+    map.set(recipe.orderId, list);
   }
   return map;
 }

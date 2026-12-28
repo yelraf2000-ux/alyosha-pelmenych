@@ -226,7 +226,7 @@ export async function stockOf(db: Db, productId: number): Promise<number> {
   return result.rows[0]!.stock_qty;
 }
 
-export async function countRows(db: Db, table: 'orders' | 'order_items'): Promise<number> {
+export async function countRows(db: Db, table: 'orders' | 'order_items' | 'order_recipes'): Promise<number> {
   const result = await db.execute<{ n: number }>(sql`SELECT count(*)::int AS n FROM ${sql.identifier(table)}`);
   return result.rows[0]!.n;
 }
