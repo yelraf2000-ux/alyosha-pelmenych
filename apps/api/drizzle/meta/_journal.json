@@ -218,6 +218,13 @@
       "when": 1798463138213,
       "tag": "0030_order_recipes",
       "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1798481564766,
+      "tag": "0031_packed_and_address_details",
+      "breakpoints": true
     }
   ]
 }

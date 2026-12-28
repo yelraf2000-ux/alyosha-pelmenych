@@ -2,6 +2,7 @@ import {
   FAVOURITES_HEAD_START_MINUTES,
   formatAmd,
   formatDistance,
+  fullAddress,
   NOVICE_MAX_ORDER_AMD,
   PICKUP_LATE_MINUTES,
   UNCLAIMED_ALERT_MINUTES,
@@ -254,6 +255,18 @@ export async function tellCancelled(db: Db, bots: Bots, row: DeliveryRow): Promi
   void bots.courier?.send(courier.telegramUserId, `❌ Заказ ${order.publicNumber} отменён магазином. Везти его не нужно.`);
 }
 
+/** The shop has packed the order: the courier who took it, and has not picked it up yet, hears it is ready. */
+export async function tellPacked(db: Db, bots: Bots, orderId: number): Promise<void> {
+  const [row] = await db
+    .select()
+    .from(deliveries)
+    .where(and(eq(deliveries.orderId, orderId), eq(deliveries.status, 'accepted')));
+  const courier = row ? await courierOf(db, row.courierId) : null;
+  if (!row || !courier) return;
+  const order = await orderOf(db, row);
+  void bots.courier?.send(courier.telegramUserId, `📦 Заказ ${order.publicNumber} собран: его можно забирать.`);
+}
+
 /** A delivery has just become «delivered»: its pins stop, and a novice may have earned his level. */
 async function afterDelivered(db: Db, bots: Bots, row: DeliveryRow): Promise<void> {
   await stopPins(db, bots, row);
@@ -324,7 +337,7 @@ export async function acceptAndTell(db: Db, bots: Bots, courier: CourierRow, id:
     [
       `✅ <b>Заказ ${order.publicNumber} ваш.</b>`,
       `Забрать: ${escape(settings.pickupAddress)}`,
-      `Доставить: ${escape(order.deliveryAddress ?? '')}`,
+      `Доставить: ${escape(fullAddress(order.deliveryAddress, order.deliveryDetails))}`,
       `Покупатель: ${escape(order.customerName)}, ${escape(order.customerPhone)}`,
       ...(order.comment ? [`Комментарий покупателя: ${escape(order.comment)}`] : []),
       '',

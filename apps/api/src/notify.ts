@@ -1,4 +1,4 @@
-import { formatAmd, formatKg, recipeLabel, type AdminCustomOrder, type AdminOrder, type OrderStatus } from '@alyosha/shared';
+import { formatAmd, formatKg, fullAddress, recipeLabel, type AdminCustomOrder, type AdminOrder, type OrderStatus } from '@alyosha/shared';
 import type { Keyboard } from './services/buyer-bot';
 
 /** Messages to the shop owner (SPEC §6): every new order and every «Свой рецепт» request. */
@@ -10,6 +10,7 @@ export interface Notifier {
 const STATUS_LABELS: Record<OrderStatus, string> = {
   new: '🆕 Новый',
   confirmed: '✅ Подтверждён',
+  packed: '📦 Собран',
   done: '🎉 Выполнен',
   cancelled: '❌ Отменён',
 };
@@ -60,7 +61,7 @@ export function formatOrderMessage(order: AdminOrder): string {
     '',
   ];
   if (order.recipe && order.recipe.priceAmd === null) lines.push('Назовите цену рецепта в заказе на сайте: покупатель узнает её в боте.', '');
-  if (order.deliveryAddress) lines.push(`📍 ${escapeHtml(order.deliveryAddress)}`);
+  if (order.deliveryAddress) lines.push(`📍 ${escapeHtml(fullAddress(order.deliveryAddress, order.deliveryDetails))}`);
   lines.push(...contactLines({ name: order.customerName, phone: order.customerPhone, telegram: order.customerTelegram }));
   if (order.comment) lines.push(`💬 ${escapeHtml(order.comment)}`);
   lines.push('', `Статус: <b>${STATUS_LABELS[order.status]}</b>`);
@@ -91,11 +92,11 @@ export function formatCustomOrderMessage(order: AdminCustomOrder): string {
 // ---------- The buttons under an order in the owner's chat ----------
 
 /** One letter per status in a button's data, which Telegram limits to 64 bytes. */
-const STATUS_CODES: Record<OrderStatus, string> = { new: 'n', confirmed: 'c', done: 'd', cancelled: 'x' };
+const STATUS_CODES: Record<OrderStatus, string> = { new: 'n', confirmed: 'c', packed: 'p', done: 'd', cancelled: 'x' };
 
 /** Reads a pressed button back: «o:12:c» → order 12 to "confirmed"; «r:…» is a «Свой рецепт» request. */
 export function parseAction(data: unknown): { kind: 'order' | 'custom'; id: number; status: OrderStatus } | null {
-  const match = typeof data === 'string' ? /^([or]):(\d{1,9}):([ncdx])$/.exec(data) : null;
+  const match = typeof data === 'string' ? /^([or]):(\d{1,9}):([ncpdx])$/.exec(data) : null;
   if (!match) return null;
   const status = (Object.keys(STATUS_CODES) as OrderStatus[]).find((key) => STATUS_CODES[key] === match[3])!;
   return { kind: match[1] === 'o' ? 'order' : 'custom', id: Number(match[2]), status };
@@ -106,7 +107,9 @@ function actionKeyboard(prefix: 'o' | 'r', id: number, status: OrderStatus, admi
   const action = (text: string, next: OrderStatus) => ({ text, data: `${prefix}:${id}:${STATUS_CODES[next]}` });
   const rows: Keyboard = [];
   if (status === 'new') rows.push([action('✅ Подтвердить', 'confirmed'), action('❌ Отменить', 'cancelled')]);
-  if (status === 'confirmed') rows.push([action('🎉 Выполнен', 'done'), action('❌ Отменить', 'cancelled')]);
+  // «Собран» is a step of a shop order only; an old «Свой рецепт» request has no such step.
+  if (status === 'confirmed' && prefix === 'o') rows.push([action('📦 Собран', 'packed')]);
+  if (status === 'confirmed' || status === 'packed') rows.push([action('🎉 Выполнен', 'done'), action('❌ Отменить', 'cancelled')]);
   if (status === 'cancelled') rows.push([action('↩️ Вернуть в новые', 'new')]);
   if (adminLink) rows.push([{ text: 'Открыть в админке', url: adminLink }]);
   return rows;

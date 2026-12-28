@@ -149,6 +149,7 @@ describe('order contents', () => {
       deliveryMethod: 'pickup',
       isPreorder: false,
       deliveryAddress: null,
+      deliveryDetails: null,
       telegramLink: expect.stringMatching(/^https:\/\/t\.me\/test_shop_bot\?start=o[\w-]{22}$/),
       telegramLinked: false,
       // A pickup order: nobody to tell a code to.
@@ -345,6 +346,7 @@ describe('«Свой рецепт» as an order', () => {
       comment: null,
       deliveryMethod: 'pickup',
       deliveryAddress: null,
+      deliveryDetails: null,
       items: [],
     });
     expect(edited).toMatchObject({ ok: true, order: { items: [], itemsTotalAmd: 9000, totalAmd: 9000 } });
@@ -365,6 +367,7 @@ describe('«Свой рецепт» as an order', () => {
       comment: null,
       deliveryMethod: 'pickup',
       deliveryAddress: null,
+      deliveryDetails: null,
       items: [],
     });
     expect(edited).toEqual({ ok: false, error: 'empty' });

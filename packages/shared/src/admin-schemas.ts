@@ -127,6 +127,8 @@ export const settingsSchema = z.object({
   preorderNote: shortText,
   botOrderReceived: botText,
   botOrderConfirmed: botText,
+  /** Left out by an admin page loaded before «Собран» existed: the shop's own wording. */
+  botOrderPacked: botText.default(''),
   botOrderDone: botText,
   botOrderCancelled: botText,
   botRecipeReceived: botText,
@@ -147,6 +149,7 @@ export const orderEditSchema = z
     comment: optionalText(500),
     deliveryMethod: z.enum(DELIVERY_METHODS),
     deliveryAddress: optionalText(200),
+    deliveryDetails: optionalText(120),
     items: z
       .array(z.object({ productId: z.number().int().positive(), qty: z.number().int().min(1).max(999) }))
       // Empty only for an order that is a recipe alone; the API refuses it for any other.

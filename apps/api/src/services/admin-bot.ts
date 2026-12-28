@@ -18,6 +18,7 @@ import { changeCustomStatusAndTell, changeOrderStatusAndTell } from './order-sta
 const DONE: Record<OrderStatus, string> = {
   new: 'возвращён в новые',
   confirmed: 'подтверждён',
+  packed: 'собран',
   done: 'выполнен',
   cancelled: 'отменён',
 };
@@ -82,6 +83,7 @@ export async function sendOpenOrders(db: Db, bot: BuyerBot, chatId: number): Pro
   const open = [
     ...(await listOrders(db, { status: 'new', limit: 10, offset: 0 })),
     ...(await listOrders(db, { status: 'confirmed', limit: 10, offset: 0 })),
+    ...(await listOrders(db, { status: 'packed', limit: 10, offset: 0 })),
   ];
   const recipes = (await listCustomOrders(db)).filter((order) => order.status === 'new' || order.status === 'confirmed').slice(0, 10);
 

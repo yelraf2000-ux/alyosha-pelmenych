@@ -288,6 +288,10 @@ export interface CourierJob {
   comment: string | null;
   /** The shop's own words about this order, apart from the buyer's comment; oldest first. */
   shopNotes: { id: number; text: string }[];
+  /** Entrance, floor, flat, intercom; null when the buyer gave none. */
+  addressDetails: string | null;
+  /** The shop has marked the order «Собран»: it is ready to be picked up. */
+  orderPacked: boolean;
   /** Wrong codes left before only the shop can close it; 0: locked. */
   codeAttemptsLeft: number;
   /** false: the shop has switched the code off, «Доставил» closes the delivery by itself. */

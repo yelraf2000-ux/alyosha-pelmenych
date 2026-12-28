@@ -20,7 +20,7 @@ import {
 // Data model from SPEC §5. Money is whole AMD, stored as integers.
 
 export const deliveryMethod = pgEnum('delivery_method', ['pickup', 'courier']);
-export const orderStatus = pgEnum('order_status', ['new', 'confirmed', 'done', 'cancelled']);
+export const orderStatus = pgEnum('order_status', ['new', 'confirmed', 'packed', 'done', 'cancelled']);
 export const promoKind = pgEnum('promo_kind', ['percent', 'amount']);
 /** What an expense is counted in: kilograms, grams, litres, millilitres or pieces. */
 export const expenseUnit = pgEnum('expense_unit', ['kg', 'g', 'l', 'ml', 'pcs']);
@@ -107,6 +107,8 @@ export const orders = pgTable(
     ownerNote: text('owner_note'),
     deliveryMethod: deliveryMethod('delivery_method').notNull(),
     deliveryAddress: text('delivery_address'),
+    /** Entrance, floor, flat, intercom, as one line. */
+    deliveryDetails: text('delivery_details'),
     itemsTotalAmd: integer('items_total_amd').notNull(),
     deliveryFeeAmd: integer('delivery_fee_amd').notNull(),
     /** True when the courier is paid separately, on top of `totalAmd` (no fixed fee in the settings). */

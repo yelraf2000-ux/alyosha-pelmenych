@@ -43,6 +43,23 @@ export default function Home() {
       {/* A line leading to the news, between the new products and the full catalog; not there while there is none. */}
       <NewsTeaser />
 
+      {/* «Свой рецепт», the same kind of line: shown while the shop offers at least one base (the settings switch it off). */}
+      {optionLines(settings.customBases).length > 0 && (
+        <section className="container news-teaser-wrap" aria-label={t.custom.title}>
+          <Reveal>
+            <Link to="/custom" className="news-teaser">
+              <span className="news-teaser__text">
+                <span className="news-teaser__title">{t.custom.title}</span>
+                <span className="news-teaser__hook">{t.custom.teaser(formatKg(CUSTOM_MIN_GRAMS))}</span>
+              </span>
+              <span className="news-teaser__arrow" aria-hidden="true">
+                →
+              </span>
+            </Link>
+          </Reveal>
+        </section>
+      )}
+
       <section className="section container" id="catalog" aria-labelledby="catalog-title">
         <Reveal>
           <h2 id="catalog-title" className="section__title">
@@ -51,23 +68,6 @@ export default function Home() {
         </Reveal>
         <Catalog />
       </section>
-
-      {/* «Свой рецепт»: shown while the shop offers at least one base (the settings switch it off). */}
-      {optionLines(settings.customBases).length > 0 && (
-        <section className="section container" aria-labelledby="custom-title">
-          <Reveal>
-            <div className="custom-banner">
-              <div>
-                <h2 id="custom-title">{t.custom.title}</h2>
-                <p>{t.custom.bannerText(formatKg(CUSTOM_MIN_GRAMS))}</p>
-              </div>
-              <Link to="/custom" className="btn btn--primary btn--lg">
-                {t.custom.bannerCta}
-              </Link>
-            </div>
-          </Reveal>
-        </section>
-      )}
 
       <section className="section section--tinted" aria-labelledby="about-title">
         <div className="container narrow">

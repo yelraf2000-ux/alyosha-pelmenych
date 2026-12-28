@@ -1373,3 +1373,8 @@
   color: var(--terracotta);
   font-weight: 600;
 }
+
+.adm-status--packed {
+  background: #efe3c8;
+  color: #6b4a12;
+}

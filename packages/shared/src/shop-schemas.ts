@@ -55,6 +55,7 @@ export const orderInputSchema = z
     comment: optionalText(500),
     deliveryMethod: z.enum(DELIVERY_METHODS),
     deliveryAddress: optionalText(200),
+    deliveryDetails: optionalText(120),
     /** Where on the map the buyer put the pin; the shop measures the road to it itself. */
     deliveryPoint: geoPointSchema.nullish(),
     website: z.string().max(0).optional(),

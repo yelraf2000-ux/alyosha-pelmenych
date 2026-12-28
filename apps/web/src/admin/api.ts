@@ -73,6 +73,7 @@ export type OrderEditInput = {
   comment: string | null;
   deliveryMethod: 'pickup' | 'courier';
   deliveryAddress: string | null;
+  deliveryDetails: string | null;
   items: { productId: number; qty: number }[];
 };
 

@@ -131,6 +131,12 @@ const GROUPS: { title: string; note?: string; fields: FieldSpec[] }[] = [
         multiline: true,
         hint: 'Пока текст стандартный, для самовывоза бот пишет «…когда вы его заберёте».',
       },
+      {
+        key: 'botOrderPacked',
+        label: 'Заказ собран',
+        multiline: true,
+        hint: 'Уходит, когда вы ставите заказу статус «Собран». Пока текст стандартный, для самовывоза бот пишет «Его можно забирать».',
+      },
       { key: 'botOrderDone', label: 'Заказ выполнен', multiline: true },
       { key: 'botOrderCancelled', label: 'Заказ отменён', multiline: true },
       { key: 'botRecipeReceived', label: 'Рецепт получен', multiline: true },

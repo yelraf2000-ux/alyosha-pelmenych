@@ -3,7 +3,7 @@
 import type { AdminDelivery } from './couriers';
 import type { Category, DeliveryMethod, OrderRecipe, Product, StockShortage } from './shop';
 
-export const ORDER_STATUSES = ['new', 'confirmed', 'done', 'cancelled'] as const;
+export const ORDER_STATUSES = ['new', 'confirmed', 'packed', 'done', 'cancelled'] as const;
 export type OrderStatus = (typeof ORDER_STATUSES)[number];
 
 // ---------- Views returned by the admin API ----------
@@ -48,6 +48,7 @@ export interface AdminOrder extends AdminOrderSummary {
   customerTelegram: string | null;
   comment: string | null;
   deliveryAddress: string | null;
+  deliveryDetails: string | null;
   itemsTotalAmd: number;
   /** Taken off the goods by `promoCode`; 0 without one. */
   discountAmd: number;
@@ -109,11 +110,13 @@ export type ChangeOrderStatusResult =
 export interface TodayView {
   newOrders: number;
   confirmedOrders: number;
+  /** «Собран»: packed and waiting to be handed over. */
+  packedOrders: number;
   /** «Свой рецепт» requests nobody has answered yet. */
   newCustomOrders: number;
   /** Couriers whose application waits for the owner. */
   pendingCouriers: number;
-  /** Total quantity per product across orders that are new or confirmed. */
+  /** Total quantity per product across orders that are new or confirmed; a packed order is no longer counted. */
   totals: { productId: number; name: string; qty: number }[];
 }
 

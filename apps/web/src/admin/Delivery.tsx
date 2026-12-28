@@ -20,7 +20,7 @@ import { errorText, formatDateTime, WhereOnMap } from './shared';
  */
 export function OrderDelivery({ order, onChanged }: { order: AdminOrder; onChanged: (order: AdminOrder) => void }) {
   const delivery = order.delivery;
-  const open = order.status === 'new' || order.status === 'confirmed';
+  const open = order.status === 'new' || order.status === 'confirmed' || order.status === 'packed';
   const [couriers, setCouriers] = useState<AdminCourier[] | null>(null);
   const [fee, setFee] = useState('');
   // The shop's share of the delivery's price: the band's to start with, and the owner's to change.

@@ -24,6 +24,13 @@ export function TodayPage() {
               <span className="adm-stat__value">{data.confirmedOrders}</span>
               <span className="adm-stat__label">Подтверждённые</span>
             </Link>
+            {/* Packed and waiting to be handed over; the tile is there only when there are some. */}
+            {data.packedOrders > 0 && (
+              <Link to="/admin/orders?status=packed" className="adm-stat adm-stat--wide">
+                <span className="adm-stat__value">{data.packedOrders}</span>
+                <span className="adm-stat__label">Собраны, ждут выдачи</span>
+              </Link>
+            )}
             {/* «Свой рецепт» requests nobody has answered yet; the tile is there only when there are some. */}
             {data.newCustomOrders > 0 && (
               <Link to="/admin/recipes" className="adm-stat adm-stat--hot adm-stat--wide">
@@ -42,7 +49,7 @@ export function TodayPage() {
 
           <section className="adm-card">
             <h2>Сколько нужно отдать</h2>
-            <p className="adm-muted">По новым и подтверждённым заказам вместе.</p>
+            <p className="adm-muted">По новым и подтверждённым заказам вместе. Собранные заказы сюда уже не входят.</p>
             {data.totals.length === 0 ? (
               <p>Активных заказов нет.</p>
             ) : (

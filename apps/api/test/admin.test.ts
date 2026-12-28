@@ -509,6 +509,7 @@ describe('admin orders', () => {
     expect((await asAdmin({ url: '/api/admin/today' })).json()).toEqual({
       newOrders: 1,
       confirmedOrders: 2,
+      packedOrders: 0,
       newCustomOrders: 0,
       pendingCouriers: 0,
       totals: [
@@ -1043,6 +1044,7 @@ describe('the admin side of the Telegram bot', () => {
     expect(ctx.sent.edits[0]!.text).toContain('Заказ A-0001');
     expect(ctx.sent.edits[0]!.text).toContain('Подтверждён');
     expect(actions(ctx.sent.edits[0]!.keyboard)).toEqual([
+      `📦 Собран → o:${order}:p`,
       `🎉 Выполнен → o:${order}:d`,
       `❌ Отменить → o:${order}:x`,
       `Открыть в админке → https://shop.test/admin/orders/${order}`,
@@ -1144,7 +1146,7 @@ describe('the admin side of the Telegram bot', () => {
     await say('/orders@test_shop_bot');
     expect(ctx.sent.buyer.map((message) => message.chatId)).toEqual([TEST_ADMIN_CHAT, TEST_ADMIN_CHAT]);
     expect(ctx.sent.buyer.map((message) => actions(message.keyboard)[0])).toEqual([
-      `🎉 Выполнен → o:${first}:d`,
+      `📦 Собран → o:${first}:p`,
       `✅ Подтвердить → o:${second}:c`,
     ]);
 

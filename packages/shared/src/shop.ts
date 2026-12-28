@@ -70,6 +70,8 @@ export interface Settings {
    */
   botOrderReceived: string;
   botOrderConfirmed: string;
+  /** «Собран»: the order is packed and waits for the courier or for the buyer. */
+  botOrderPacked: string;
   botOrderDone: string;
   botOrderCancelled: string;
   botRecipeReceived: string;
@@ -103,6 +105,7 @@ export const PRODUCT_BADGE_MAX_LENGTH = 24;
 export const DEFAULT_BOT_TEXTS = {
   botOrderReceived: 'Скоро подтвердим его. Здесь будем сообщать, как он продвигается.',
   botOrderConfirmed: '✅ Заказ подтверждён.\nМы скоро напишем или позвоним вам, чтобы договориться о доставке и оплате.',
+  botOrderPacked: '📦 Заказ собран.\nСкоро передадим его курьеру.',
   botOrderDone: '🎉 Заказ выполнен.\nСпасибо! Приятного аппетита.',
   botOrderCancelled: 'Заказ отменён. Если это ошибка, напишите нам.',
   botRecipeReceived: 'Мы свяжемся с вами, чтобы подтвердить заказ и назвать цену. Здесь будем сообщать, как он продвигается.',
@@ -118,6 +121,38 @@ export type BotTextKey = keyof typeof DEFAULT_BOT_TEXTS;
  * `DEFAULT_BOT_TEXTS.botOrderConfirmed` for pickup orders, as long as the owner has not rewritten it.
  */
 export const DEFAULT_BOT_PICKUP_CONFIRMED = '✅ Заказ подтверждён.\nМы скоро напишем или позвоним вам, чтобы договориться, когда вы его заберёте.';
+
+/** The same for «Собран»: a pickup order is not waiting for a courier. */
+export const DEFAULT_BOT_PICKUP_PACKED = '📦 Заказ собран.\nЕго можно забирать.';
+
+// ---------- The rest of a delivery address ----------
+
+/** What the checkout asks for besides the street and the house. All of it is optional. */
+export interface AddressDetails {
+  entrance: string;
+  floor: string;
+  flat: string;
+  intercom: string;
+}
+
+/** «подъезд 2 · этаж 5 · кв. 17 · домофон 17К»; empty when nothing was filled in. */
+export function formatAddressDetails(details: AddressDetails): string {
+  const parts: [string, string][] = [
+    ['подъезд', details.entrance],
+    ['этаж', details.floor],
+    ['кв.', details.flat],
+    ['домофон', details.intercom],
+  ];
+  return parts
+    .filter(([, value]) => value.trim() !== '')
+    .map(([label, value]) => `${label} ${value.trim()}`)
+    .join(' · ');
+}
+
+/** The street with the rest after it, for the places that show an address as one line. */
+export function fullAddress(address: string | null | undefined, details: string | null | undefined): string {
+  return [address, details].filter((part): part is string => Boolean(part)).join(' · ');
+}
 
 // ---------- «Свой рецепт»: пельмени made to the buyer's own recipe ----------
 
@@ -198,6 +233,8 @@ export interface OrderInput {
   comment: string | null;
   deliveryMethod: DeliveryMethod;
   deliveryAddress: string | null;
+  /** Entrance, floor, flat and intercom as one line (`formatAddressDetails`). */
+  deliveryDetails?: string | null;
   /** Where the buyer put the pin on the map, when delivery is priced by distance. */
   deliveryPoint?: { lat: number; lng: number } | null;
   /** Honeypot: real buyers never fill it. */
@@ -236,6 +273,7 @@ export interface OrderView {
   totalAmd: number;
   deliveryMethod: DeliveryMethod;
   deliveryAddress: string | null;
+  deliveryDetails: string | null;
   /** Some of it is made to order (see `OrderItemView.preorderQty`). */
   isPreorder: boolean;
   /**

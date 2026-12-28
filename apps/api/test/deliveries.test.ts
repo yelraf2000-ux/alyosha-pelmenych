@@ -4,6 +4,7 @@ import type { InjectOptions } from 'fastify';
 import { createHmac } from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { couriers, orders, settings } from '../src/db/schema';
+import { formatOrderMessage } from '../src/notify';
 import { DELIVERY_TEXTS } from '../src/services/delivery-flow';
 import { verifyInitData } from '../src/telegram';
 import {
@@ -765,5 +766,68 @@ describe('the code at the door, switched off by the owner', () => {
     expect((await getOrder(orderId)).delivery).toMatchObject({ code: null, codeLocked: false });
     expect((await step(VAZGEN, delivery.id, 'delivered', {})).statusCode).toBe(200);
     expect((await getOrder(orderId)).delivery).toMatchObject({ status: 'delivered' });
+  });
+});
+
+describe('«Собран» and the rest of the address', () => {
+  it('tells the buyer and the courier the order is packed, takes it out of what is left to hand out, and still lets it be delivered', async () => {
+    await addCourier(VAZGEN, 'Вазген');
+    const product = await addProduct(ctx.db, { name: 'Пельмени', priceAmd: 2500 });
+    const placed = await postOrder(
+      ctx.app,
+      orderBody([{ productId: product, qty: 2 }], {
+        deliveryMethod: 'courier',
+        deliveryAddress: 'ул. Абовяна, 1',
+        deliveryDetails: 'подъезд 2 · этаж 5 · кв. 17 · домофон 17К',
+      }),
+    );
+    expect(placed.statusCode).toBe(201);
+    expect(placed.json().order).toMatchObject({ deliveryAddress: 'ул. Абовяна, 1', deliveryDetails: 'подъезд 2 · этаж 5 · кв. 17 · домофон 17К' });
+    const orderId = (await ctx.db.select({ id: orders.id }).from(orders)).at(-1)!.id;
+    await ctx.db.update(orders).set({ telegramChatId: BUYER_CHAT }).where(eq(orders.id, orderId));
+    // The owner's message carries the whole address.
+    expect(formatOrderMessage(await getOrder(orderId))).toContain('ул. Абовяна, 1 · подъезд 2 · этаж 5 · кв. 17 · домофон 17К');
+    ctx.sent.buyer.length = 0;
+
+    const today = async () => (await asAdmin({ url: '/api/admin/today' })).json();
+    expect(await today()).toMatchObject({ newOrders: 1, packedOrders: 0, totals: [{ qty: 2 }] });
+
+    // A courier takes it: only now does he see the address, with the rest on its own line.
+    const delivery = (await offer(orderId)).json().delivery;
+    expect(JSON.stringify(await home(VAZGEN))).not.toContain('подъезд');
+    await step(VAZGEN, delivery.id, 'accept');
+    expect((await home(VAZGEN)).active).toMatchObject([{ address: 'ул. Абовяна, 1', addressDetails: 'подъезд 2 · этаж 5 · кв. 17 · домофон 17К', orderPacked: false }]);
+    expect(toCourier(VAZGEN).join('\n')).toContain('Доставить: ул. Абовяна, 1 · подъезд 2');
+
+    // Packed: the buyer and the courier hear, and the goods are no longer among what is left to hand out.
+    ctx.sent.courier.length = 0;
+    const packed = await asAdmin({ method: 'PATCH', url: `/api/admin/orders/${orderId}`, payload: { status: 'packed' } });
+    expect(packed.statusCode).toBe(200);
+    expect(packed.json()).toMatchObject({ ok: true, order: { status: 'packed' } });
+    expect(toBuyer().at(-1)).toContain('Заказ собран');
+    expect(toBuyer().at(-1)).toContain('курьеру');
+    expect(toCourier(VAZGEN)).toEqual(['📦 Заказ A-0001 собран: его можно забирать.']);
+    expect(await today()).toMatchObject({ newOrders: 0, confirmedOrders: 0, packedOrders: 1, totals: [] });
+    expect((await home(VAZGEN)).active).toMatchObject([{ orderPacked: true }]);
+
+    // The delivery goes on as before.
+    await step(VAZGEN, delivery.id, 'picked-up');
+    expect((await step(VAZGEN, delivery.id, 'delivered', { code: delivery.code })).statusCode).toBe(200);
+    expect((await getOrder(orderId)).status).toBe('done');
+  });
+
+  it('words «Собран» for a pickup order as ready to collect, and a packed order can still be offered to couriers', async () => {
+    const product = await addProduct(ctx.db, { name: 'Пельмени', priceAmd: 2500 });
+    await postOrder(ctx.app, orderBody([{ productId: product, qty: 1 }]));
+    const pickupId = (await ctx.db.select({ id: orders.id }).from(orders)).at(-1)!.id;
+    await ctx.db.update(orders).set({ telegramChatId: BUYER_CHAT }).where(eq(orders.id, pickupId));
+    ctx.sent.buyer.length = 0;
+    await asAdmin({ method: 'PATCH', url: `/api/admin/orders/${pickupId}`, payload: { status: 'packed' } });
+    expect(toBuyer().at(-1)).toContain('можно забирать');
+
+    await addCourier(VAZGEN, 'Вазген');
+    const courierId = await addOrder();
+    await asAdmin({ method: 'PATCH', url: `/api/admin/orders/${courierId}`, payload: { status: 'packed' } });
+    expect((await offer(courierId)).statusCode).toBe(200);
   });
 });

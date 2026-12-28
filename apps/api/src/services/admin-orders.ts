@@ -87,6 +87,7 @@ export async function getOrder(db: Db | Tx, id: number): Promise<AdminOrder | nu
     customerTelegram: row.customerTelegram,
     comment: row.comment,
     deliveryAddress: row.deliveryAddress,
+    deliveryDetails: row.deliveryDetails,
     itemsTotalAmd: row.itemsTotalAmd,
     discountAmd: row.discountAmd,
     promoCode: row.promoCode,
@@ -233,7 +234,7 @@ export async function editOrder(db: Db, id: number, input: ValidOrderEdit): Prom
 
     const wanted = new Map(input.items.map((item) => [item.productId, item.qty]));
     const sameGoods = items.length === wanted.size && items.every((item) => wanted.get(item.productId) === item.qty);
-    const holdsGoods = order.status === 'new' || order.status === 'confirmed';
+    const holdsGoods = order.status === 'new' || order.status === 'confirmed' || order.status === 'packed';
     if (!sameGoods && !holdsGoods) return { ok: false, error: 'items_locked' };
 
     const settings = await getSettings(tx);
@@ -336,6 +337,7 @@ export async function editOrder(db: Db, id: number, input: ValidOrderEdit): Prom
         comment: input.comment,
         deliveryMethod: input.deliveryMethod,
         deliveryAddress: input.deliveryMethod === 'courier' ? input.deliveryAddress : null,
+        deliveryDetails: input.deliveryMethod === 'courier' ? (input.deliveryDetails ?? null) : null,
         itemsTotalAmd,
         discountAmd,
         deliveryFeeAmd,
@@ -398,7 +400,7 @@ export async function deleteOrder(db: Db, id: number): Promise<boolean> {
     const [order] = await tx.select().from(orders).where(eq(orders.id, id)).for('update');
     if (!order) return false;
 
-    if (order.status === 'new' || order.status === 'confirmed') {
+    if (order.status === 'new' || order.status === 'confirmed' || order.status === 'packed') {
       const items = await tx.select().from(orderItems).where(eq(orderItems.orderId, id));
       // Same lock order as placing an order (by product id), so the two cannot deadlock.
       await lockProducts(
@@ -417,12 +419,14 @@ export async function deleteOrder(db: Db, id: number): Promise<boolean> {
 
 /** SPEC §7 "today view": how many orders are waiting and how much of each product they need. */
 export async function getToday(db: Db): Promise<Omit<TodayView, 'newCustomOrders' | 'pendingCouriers'>> {
+  // A packed order is still open, but its goods are already off the table: nothing left to hand out for it.
   const active: OrderStatus[] = ['new', 'confirmed'];
+  const open: OrderStatus[] = [...active, 'packed'];
 
   const byStatus = await db
     .select({ status: orders.status, n: count() })
     .from(orders)
-    .where(inArray(orders.status, active))
+    .where(inArray(orders.status, open))
     .groupBy(orders.status);
 
   const totals = await db
@@ -441,6 +445,7 @@ export async function getToday(db: Db): Promise<Omit<TodayView, 'newCustomOrders
   return {
     newOrders: byStatus.find((row) => row.status === 'new')?.n ?? 0,
     confirmedOrders: byStatus.find((row) => row.status === 'confirmed')?.n ?? 0,
+    packedOrders: byStatus.find((row) => row.status === 'packed')?.n ?? 0,
     totals,
   };
 }

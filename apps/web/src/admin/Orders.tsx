@@ -11,6 +11,7 @@ const FILTERS: { value: OrderStatus | ''; label: string }[] = [
   { value: '', label: 'Все' },
   { value: 'new', label: 'Новые' },
   { value: 'confirmed', label: 'Подтверждённые' },
+  { value: 'packed', label: 'Собранные' },
   { value: 'done', label: 'Выполненные' },
   { value: 'cancelled', label: 'Отменённые' },
 ];
@@ -121,6 +122,7 @@ const BOT_OFF = 'Бота покупатель не подключил: о за�
 
 const ACTIONS: { status: OrderStatus; label: string }[] = [
   { status: 'confirmed', label: 'Подтвердить' },
+  { status: 'packed', label: 'Собран' },
   { status: 'done', label: 'Выполнен' },
   { status: 'new', label: 'Вернуть в новые' },
   { status: 'cancelled', label: 'Отменить заказ' },
@@ -173,7 +175,7 @@ export function OrderPage() {
   async function remove() {
     if (!order) return;
     // A new or confirmed order still has its goods set aside.
-    const holdsGoods = order.status === 'new' || order.status === 'confirmed';
+    const holdsGoods = order.status === 'new' || order.status === 'confirmed' || order.status === 'packed';
     const question =
       `Удалить заказ ${order.publicNumber} навсегда? Вернуть его будет нельзя.` +
       (holdsGoods ? ' Товары из него вернутся на склад.' : '');
@@ -272,6 +274,7 @@ export function OrderPage() {
       <section className="adm-card">
         <h2>{order.deliveryMethod === 'pickup' ? 'Самовывоз' : 'Доставка курьером'}</h2>
         {order.deliveryAddress && <p className="adm-big">{order.deliveryAddress}</p>}
+        {order.deliveryDetails && <p>{order.deliveryDetails}</p>}
         {order.deliveryDistanceM !== null && order.courierFeeAmd !== null && (
           <p>
             По дороге от магазина: <strong>{formatDistance(order.deliveryDistanceM)}</strong>. Доставка по тарифу:{' '}

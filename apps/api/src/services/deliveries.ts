@@ -121,7 +121,7 @@ export async function offerDelivery(db: Db, orderId: number, input: DeliveryOffe
     const [order] = await tx.select().from(orders).where(eq(orders.id, orderId)).for('update');
     if (!order) return { ok: false, error: 'not_found' };
     if (order.deliveryMethod !== 'courier') return { ok: false, error: 'not_courier' };
-    if (order.status !== 'new' && order.status !== 'confirmed') return { ok: false, error: 'order_closed' };
+    if (order.status !== 'new' && order.status !== 'confirmed' && order.status !== 'packed') return { ok: false, error: 'order_closed' };
     if (await getOrderDelivery(tx, orderId)) return { ok: false, error: 'already' };
 
     if (input.courierId !== null) {
@@ -458,6 +458,8 @@ export async function courierHome(db: Db, courier: CourierRow, settings: Setting
         ...common,
         status: delivery.status as 'accepted' | 'picked_up',
         address: order.deliveryAddress ?? '',
+        addressDetails: order.deliveryDetails,
+        orderPacked: order.status === 'packed',
         customerName: order.customerName,
         customerPhone: order.customerPhone,
         comment: order.comment,

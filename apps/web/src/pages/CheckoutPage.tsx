@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { checkPromoCode, getDeliveryPricing, IS_DEMO, quoteDelivery, submitOrder } from '../api';
-import { formatKg, pricesByDistance, yandexPlaceWidgetUrl, type DeliveryPricing, type DeliveryQuote, type GeoPoint } from '@alyosha/shared';
+import { formatAddressDetails, formatKg, pricesByDistance, yandexPlaceWidgetUrl, type AddressDetails, type DeliveryPricing, type DeliveryQuote, type GeoPoint } from '@alyosha/shared';
 import { AddressField } from '../components/AddressField';
 import { AddressMap } from '../components/AddressMap';
 import { Field } from '../components/Field';
@@ -29,6 +29,9 @@ export default function CheckoutPage() {
   const [comment, setComment] = useState('');
   const [method, setMethod] = useState<DeliveryMethod>('pickup');
   const [address, setAddress] = useState('');
+  // The rest of the address: none of it is required, and the map does not need it.
+  const [details, setDetails] = useState<AddressDetails>({ entrance: '', floor: '', flat: '', intercom: '' });
+  const setDetail = (key: keyof AddressDetails) => (value: string) => setDetails((current) => ({ ...current, [key]: value }));
   // Found on the map once the buyer stops typing; until then the map shows the city. An address
   // picked from the suggestions is exact already and goes to the map without the wait.
   const [pickedAddress, setPickedAddress] = useState('');
@@ -191,6 +194,7 @@ export default function CheckoutPage() {
         comment: comment.trim() || null,
         deliveryMethod: method,
         deliveryAddress: method === 'courier' ? address.trim() : null,
+        deliveryDetails: method === 'courier' ? formatAddressDetails(details) || null : null,
         deliveryPoint: priced ? point : null,
         website,
         items: cartItems(),
@@ -290,6 +294,12 @@ export default function CheckoutPage() {
                   hint={YANDEX_SUGGEST_KEY && !IS_DEMO ? t.checkout.addressSuggestHint : t.checkout.addressHint}
                   error={showErrors ? errors.address : null}
                 />
+                <div className="address-extra">
+                  <Field label={t.checkout.entrance} value={details.entrance} onChange={setDetail('entrance')} maxLength={10} inputMode="numeric" />
+                  <Field label={t.checkout.floor} value={details.floor} onChange={setDetail('floor')} maxLength={10} inputMode="numeric" />
+                  <Field label={t.checkout.flat} value={details.flat} onChange={setDetail('flat')} maxLength={10} />
+                  <Field label={t.checkout.intercom} value={details.intercom} onChange={setDetail('intercom')} maxLength={20} />
+                </div>
                 {/* The address as Yandex finds it, so the buyer sees a slip before the courier does. */}
                 {!IS_DEMO &&
                   (YANDEX_MAPS_KEY && YANDEX_GEOCODER_KEY ? (

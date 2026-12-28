@@ -11,7 +11,7 @@ import {
 } from './buyer-bot';
 import { getCustomOrder, setCustomOrderStatus } from './custom-orders';
 import { cancelDeliveryOfOrder, closeDeliveryOfOrder } from './deliveries';
-import { tellCancelled, tellClosedByOwner, type Bots } from './delivery-flow';
+import { tellCancelled, tellClosedByOwner, tellPacked, type Bots } from './delivery-flow';
 import { getSettings } from './settings';
 
 // Changing a status is done from two places, the admin panel and the buttons in the owner's
@@ -24,7 +24,7 @@ import { getSettings } from './settings';
  */
 export async function changeOrderStatusAndTell(db: Db, bots: Bots, id: number, next: OrderStatus): Promise<ChangeOrderStatusResult> {
   const bot = bots.shop;
-  const before = bot ? await getOrder(db, id) : null;
+  const before = await getOrder(db, id);
   const result = await changeOrderStatus(db, id, next);
   if (bot && result.ok && before && before.status !== result.order.status) {
     const chatId = await orderChatId(db, id);
@@ -39,6 +39,8 @@ export async function changeOrderStatusAndTell(db: Db, bots: Bots, id: number, n
   } else if (result.ok && result.order.status === 'done') {
     const closed = await closeDeliveryOfOrder(db, id);
     if (closed?.delivered) await tellClosedByOwner(db, bots, closed.row);
+  } else if (result.ok && result.order.status === 'packed' && before?.status !== 'packed') {
+    await tellPacked(db, bots, id);
   }
   return result;
 }

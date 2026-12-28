@@ -170,8 +170,10 @@ function JobCard({ job, home, busy, act }: { job: CourierJob; home: CourierHome;
           <a href={mapHref(job.address)} target="_blank" rel="noreferrer">
             {job.address}
           </a>
+          {job.addressDetails && <span>{job.addressDetails}</span>}
         </li>
       </ol>
+      {job.status === 'accepted' && job.orderPacked && <p className="crr-paid">📦 Заказ собран: его можно забирать.</p>}
 
       <p>
         <strong>{job.customerName}</strong>

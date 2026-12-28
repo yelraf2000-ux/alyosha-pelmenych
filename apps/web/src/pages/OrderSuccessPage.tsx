@@ -3,7 +3,7 @@ import { Link, useLocation } from 'react-router-dom';
 import { Dumpling } from '../components/Dumpling';
 import { TelegramFollow } from '../components/TelegramFollow';
 import { t } from '../i18n';
-import { formatKg } from '@alyosha/shared';
+import { formatKg, fullAddress } from '@alyosha/shared';
 import { formatAmd } from '../lib/format';
 import { useTitle } from '../lib/useTitle';
 import { useShop } from '../state/ShopContext';
@@ -104,7 +104,7 @@ export default function OrderSuccessPage() {
             {order.deliveryAddress && (
               <div>
                 <dt>{t.checkout.address}</dt>
-                <dd>{order.deliveryAddress}</dd>
+                <dd>{fullAddress(order.deliveryAddress, order.deliveryDetails)}</dd>
               </div>
             )}
             <div className="totals__total">

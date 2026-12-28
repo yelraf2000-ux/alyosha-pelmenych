@@ -35,6 +35,7 @@ export function OrderEditor({
   const [comment, setComment] = useState(order.comment ?? '');
   const [method, setMethod] = useState<DeliveryMethod>(order.deliveryMethod);
   const [address, setAddress] = useState(order.deliveryAddress ?? '');
+  const [details, setDetails] = useState(order.deliveryDetails ?? '');
   const [lines, setLines] = useState<Line[]>(order.items.map(({ productId, name, priceAmd, qty }) => ({ productId, name, priceAmd, qty })));
   const [adding, setAdding] = useState('');
   const [showErrors, setShowErrors] = useState(false);
@@ -83,6 +84,7 @@ export function OrderEditor({
         comment: comment.trim() || null,
         deliveryMethod: method,
         deliveryAddress: method === 'courier' ? address.trim() : null,
+        deliveryDetails: method === 'courier' ? details.trim() || null : null,
         items: lines.map(({ productId, qty }) => ({ productId, qty })),
       });
       onSaved(result.order);
@@ -129,7 +131,10 @@ export function OrderEditor({
           ))}
         </div>
         {method === 'courier' && (
-          <Field label="Адрес доставки" value={address} onChange={setAddress} required error={showErrors ? errors.address : null} />
+          <>
+            <Field label="Адрес доставки" value={address} onChange={setAddress} required error={showErrors ? errors.address : null} />
+            <Field label="Подъезд, этаж, квартира, домофон" value={details} onChange={setDetails} maxLength={120} />
+          </>
         )}
       </section>
 

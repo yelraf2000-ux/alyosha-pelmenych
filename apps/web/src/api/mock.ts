@@ -166,6 +166,7 @@ export async function submitOrder(input: OrderInput): Promise<SubmitOrderResult>
       totalAmd: itemsTotalAmd + deliveryFeeAmd,
       deliveryMethod: input.deliveryMethod,
       deliveryAddress: input.deliveryMethod === 'courier' ? (input.deliveryAddress?.trim() ?? null) : null,
+      deliveryDetails: input.deliveryMethod === 'courier' ? (input.deliveryDetails ?? null) : null,
       isPreorder: false,
       telegramLink: null, // the demo has no bot
       deliveryCode: null, // nor couriers

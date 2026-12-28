@@ -5,6 +5,7 @@ import {
   type AdminCustomOrder,
   type AdminOrder,
   DEFAULT_BOT_PICKUP_CONFIRMED,
+  DEFAULT_BOT_PICKUP_PACKED,
   DEFAULT_BOT_TEXTS,
   type BotTextKey,
   type Settings,
@@ -259,6 +260,12 @@ export function orderStatusText(
       const text = own || order.deliveryMethod === 'courier' ? settings.botOrderConfirmed : DEFAULT_BOT_PICKUP_CONFIRMED;
       return botText(text, values);
     }
+    case 'packed': {
+      // Same rule as «подтверждён»: the shop's own wording knows pickup from delivery, the owner's is his.
+      const own = settings.botOrderPacked.trim() !== DEFAULT_BOT_TEXTS.botOrderPacked;
+      const text = own || order.deliveryMethod === 'courier' ? settings.botOrderPacked : DEFAULT_BOT_PICKUP_PACKED;
+      return botText(text, values);
+    }
     case 'done':
       return botText(settings.botOrderDone, values);
     case 'cancelled':
@@ -292,6 +299,8 @@ export function customStatusText(order: Pick<AdminCustomOrder, 'status' | 'recip
   switch (order.status) {
     case 'new':
       return `Рецепт «${escapeHtml(order.recipeName)}» снова в обработке. Мы свяжемся с вами.`;
+    // An old request has no «Собран» step; should one get there, it reads as confirmed.
+    case 'packed':
     case 'confirmed': {
       const text = botText(settings.botRecipeConfirmed, values);
       return order.priceAmd !== null ? `${text}\nЦена: <b>${formatAmd(order.priceAmd)}</b>` : text;

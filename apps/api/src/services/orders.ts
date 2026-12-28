@@ -147,6 +147,8 @@ export async function placeOrder(db: Db, order: ValidOrder, roads: RoadDistance 
     const totalAmd = itemsTotalAmd - discountAmd + deliveryFeeAmd;
     const deliveryAddress = order.deliveryMethod === 'courier' ? order.deliveryAddress : null;
 
+    const deliveryDetails = order.deliveryMethod === 'courier' ? (order.deliveryDetails ?? null) : null;
+
     const notifyToken = newNotifyToken();
     // Known to the buyer from the first minute, whether or not he ever opens the bot.
     // No code while the owner has it switched off: the buyer is shown none.
@@ -167,6 +169,8 @@ export async function placeOrder(db: Db, order: ValidOrder, roads: RoadDistance 
         comment: order.comment,
         deliveryMethod: order.deliveryMethod,
         deliveryAddress,
+
+        deliveryDetails,
         itemsTotalAmd,
         promoCodeId: promo?.id ?? null,
         promoCode: promo?.code ?? null,
@@ -207,6 +211,8 @@ export async function placeOrder(db: Db, order: ValidOrder, roads: RoadDistance 
         totalAmd,
         deliveryMethod: order.deliveryMethod,
         deliveryAddress,
+
+        deliveryDetails,
         isPreorder,
         telegramLink: null,
         deliveryCode,
