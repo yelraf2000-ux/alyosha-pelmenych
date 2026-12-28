@@ -60,6 +60,8 @@ export interface Settings {
   preorderEnabled: boolean;
   /** A courier must be sharing his live location in the delivery bot before he may mark an order picked up. */
   courierTrackingRequired: boolean;
+  /** The buyer's four digits close a delivery. Off: the courier closes it himself, and no buyer is shown a code. */
+  deliveryCodeRequired: boolean;
   /** How long a pre-order takes, as buyers read it: «Будет готово через 2–3 дня». */
   preorderNote: string;
   /**

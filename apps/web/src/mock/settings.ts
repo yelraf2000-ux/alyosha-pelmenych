@@ -27,6 +27,7 @@ export const MOCK_SETTINGS: Settings = {
   customSpices: DEFAULT_CUSTOM_SPICES,
   preorderEnabled: true,
   courierTrackingRequired: false,
+  deliveryCodeRequired: true,
   preorderNote: DEFAULT_PREORDER_NOTE,
   ...DEFAULT_BOT_TEXTS,
 };

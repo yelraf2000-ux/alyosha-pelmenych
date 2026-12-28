@@ -365,8 +365,14 @@ export async function pickUpAndTell(db: Db, bots: Bots, courier: CourierRow, id:
   const row = await pickUpDelivery(db, courier.id, id);
   if (!row) return 'gone';
   const order = await orderOf(db, row);
-  // The buyer gets the code where he follows the order; if he does not, the owner has to pass it on.
-  if (order.telegramChatId !== null && bots.shop) {
+  if (!settings.deliveryCodeRequired) {
+    // No code to pass on: the buyer who follows the order is only told it is on its way.
+    if (order.telegramChatId !== null && bots.shop) {
+      void bots.shop.send(order.telegramChatId, [`🛵 <b>Заказ ${order.publicNumber} в пути.</b>`, `Курьер: ${escape(courier.firstName ?? '')}.`].join('\n'));
+    }
+    tellOwner(bots, `📦 <b>${order.publicNumber}</b>: курьер ${nameOf(courier)} забрал заказ.`, order.id);
+  } else if (order.telegramChatId !== null && bots.shop) {
+    // The buyer gets the code where he follows the order; if he does not, the owner has to pass it on.
     void bots.shop.send(
       order.telegramChatId,
       [
@@ -391,7 +397,7 @@ export async function pickUpAndTell(db: Db, bots: Bots, courier: CourierRow, id:
   return true;
 }
 
-export async function deliverAndTell(db: Db, bots: Bots, courier: CourierRow, id: number, code: string): Promise<DeliverResult> {
+export async function deliverAndTell(db: Db, bots: Bots, courier: CourierRow, id: number, code: string | null): Promise<DeliverResult> {
   const result = await deliverWithCode(db, courier.id, id, code);
   if (result.ok) {
     const order = await orderOf(db, result.row);

@@ -124,7 +124,8 @@ export async function placeOrder(db: Db, order: ValidOrder, roads: RoadDistance 
 
     const notifyToken = newNotifyToken();
     // Known to the buyer from the first minute, whether or not he ever opens the bot.
-    const deliveryCode = order.deliveryMethod === 'courier' ? newDeliveryCode() : null;
+    // No code while the owner has it switched off: the buyer is shown none.
+    const deliveryCode = order.deliveryMethod === 'courier' && settings.deliveryCodeRequired ? newDeliveryCode() : null;
     const [created] = await tx
       .insert(orders)
       .values({

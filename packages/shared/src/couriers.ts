@@ -200,8 +200,8 @@ export interface AdminDelivery {
   distanceM: number | null;
   /** What the shop wrote for the courier about this order, oldest first. */
   notes: DeliveryNote[];
-  /** The buyer tells it to the courier at the door. */
-  code: string;
+  /** The buyer tells it to the courier at the door. null: the shop has switched the code off. */
+  code: string | null;
   /** Too many wrong codes: only the owner can close it now. */
   codeLocked: boolean;
   /** Who took it; null while it is on offer. */
@@ -290,6 +290,8 @@ export interface CourierJob {
   shopNotes: { id: number; text: string }[];
   /** Wrong codes left before only the shop can close it; 0: locked. */
   codeAttemptsLeft: number;
+  /** false: the shop has switched the code off, «Доставил» closes the delivery by itself. */
+  codeRequired: boolean;
   acceptedAt: string;
   pickedUpAt: string | null;
 }

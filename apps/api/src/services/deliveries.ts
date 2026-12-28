@@ -16,6 +16,7 @@ import { and, asc, desc, eq, inArray, isNotNull, isNull, ne, or, sql } from 'dri
 import type { Db, Tx } from '../db/client';
 import { couriers, deliveries, deliveryPoints, orderItems, orders, deliveryNotes } from '../db/schema';
 import { newDeliveryCode } from './delivery-code';
+import { getSettings } from './settings';
 
 // Deliveries: an order handed to a courier. This file is the rules and the database; who is told
 // what, and in which bot, is in delivery-flow.ts.
@@ -62,6 +63,7 @@ async function toAdminDelivery(db: Db | Tx, row: DeliveryRow): Promise<AdminDeli
   const people = ids.length > 0 ? await db.select().from(couriers).where(inArray(couriers.id, ids)) : [];
   const courier = people.find((person) => person.id === row.courierId);
   const only = people.find((person) => person.id === row.onlyCourierId);
+  const { deliveryCodeRequired } = await getSettings(db);
   return {
     id: row.id,
     orderId: row.orderId,
@@ -71,8 +73,8 @@ async function toAdminDelivery(db: Db | Tx, row: DeliveryRow): Promise<AdminDeli
     area: row.area,
     distanceM: order?.distanceM ?? null,
     notes: (await notesOf(db, row.id)).map((note) => ({ id: note.id, text: note.text, createdAt: note.createdAt.toISOString() })),
-    code: row.code,
-    codeLocked: row.status === 'picked_up' && row.codeAttempts >= DELIVERY_CODE_ATTEMPTS,
+    code: deliveryCodeRequired ? row.code : null,
+    codeLocked: deliveryCodeRequired && row.status === 'picked_up' && row.codeAttempts >= DELIVERY_CODE_ATTEMPTS,
     courier: courier ? { id: courier.id, name: fullName(courier), phone: courier.phone ?? '' } : null,
     onlyCourier: only ? { id: only.id, name: fullName(only) } : null,
     feePaid: row.feePaidAt !== null,
@@ -318,8 +320,11 @@ export type DeliverResult =
   | { ok: false; error: 'wrong_code'; attemptsLeft: number; row: DeliveryRow }
   | { ok: false; error: 'locked'; justLocked: boolean; row: DeliveryRow };
 
-/** At the door: the buyer's code closes the delivery. A wrong one is counted. */
-export async function deliverWithCode(db: Db, courierId: number, id: number, code: string): Promise<DeliverResult> {
+/**
+ * At the door: the buyer's code closes the delivery. A wrong one is counted.
+ * `code` null: the shop has switched the code off, and the courier's word is enough.
+ */
+export async function deliverWithCode(db: Db, courierId: number, id: number, code: string | null): Promise<DeliverResult> {
   return db.transaction(async (tx) => {
     const [row] = await tx
       .select()
@@ -327,9 +332,9 @@ export async function deliverWithCode(db: Db, courierId: number, id: number, cod
       .where(and(eq(deliveries.id, id), eq(deliveries.courierId, courierId), eq(deliveries.status, 'picked_up')))
       .for('update');
     if (!row) return { ok: false, error: 'not_found' };
-    if (row.codeAttempts >= DELIVERY_CODE_ATTEMPTS) return { ok: false, error: 'locked', justLocked: false, row };
+    if (code !== null && row.codeAttempts >= DELIVERY_CODE_ATTEMPTS) return { ok: false, error: 'locked', justLocked: false, row };
 
-    if (code !== row.code) {
+    if (code !== null && code !== row.code) {
       const [counted] = await tx
         .update(deliveries)
         .set({ codeAttempts: row.codeAttempts + 1 })
@@ -450,6 +455,7 @@ export async function courierHome(db: Db, courier: CourierRow, settings: Setting
         comment: order.comment,
         shopNotes: (await notesOf(db, delivery.id)).map((note) => ({ id: note.id, text: note.text })),
         codeAttemptsLeft: Math.max(0, DELIVERY_CODE_ATTEMPTS - delivery.codeAttempts),
+        codeRequired: settings.deliveryCodeRequired,
         acceptedAt: (delivery.acceptedAt ?? delivery.offeredAt).toISOString(),
         pickedUpAt: delivery.pickedUpAt?.toISOString() ?? null,
       });

@@ -23,6 +23,7 @@ export const SETTING_KEYS = {
   customSpices: 'custom_spices',
   preorderEnabled: 'preorder_enabled',
   courierTrackingRequired: 'courier_tracking_required',
+  deliveryCodeRequired: 'delivery_code_required',
   preorderNote: 'preorder_note',
   botOrderReceived: 'bot_order_received',
   botOrderConfirmed: 'bot_order_confirmed',
@@ -69,6 +70,8 @@ export async function getSettings(db: Db | Tx): Promise<Settings> {
     preorderEnabled: preorder !== 'false' && preorder !== '0',
     // Off until the owner switches it on.
     courierTrackingRequired: byKey.get(SETTING_KEYS.courierTrackingRequired) === 'true',
+    // On unless the owner switched it off.
+    deliveryCodeRequired: byKey.get(SETTING_KEYS.deliveryCodeRequired) !== 'false',
     preorderNote: text('preorderNote').trim() || DEFAULT_PREORDER_NOTE,
     botOrderReceived: botText('botOrderReceived'),
     botOrderConfirmed: botText('botOrderConfirmed'),

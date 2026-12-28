@@ -140,7 +140,8 @@ function OfferCard({ offer, pickupAddress, busy, act }: { offer: CourierOffer; p
 function JobCard({ job, home, busy, act }: { job: CourierJob; home: CourierHome; busy: boolean; act: Act }) {
   const [code, setCode] = useState('');
   const [sure, setSure] = useState(false);
-  const locked = job.codeAttemptsLeft === 0;
+  const [sureDone, setSureDone] = useState(false);
+  const locked = job.codeRequired && job.codeAttemptsLeft === 0;
   // The shop requires a live location, and he is not sharing one: no pickup until he does.
   const needLocation = home.tracking.required && !home.tracking.live;
 
@@ -231,6 +232,21 @@ function JobCard({ job, home, busy, act }: { job: CourierJob; home: CourierHome;
             </a>
           )}
         </div>
+      ) : !job.codeRequired ? (
+        // The shop has switched the code off: two presses, so a slip of the thumb closes nothing.
+        <button
+          type="button"
+          className="btn btn--primary btn--block btn--lg"
+          disabled={busy}
+          onClick={() => {
+            if (!sureDone) return setSureDone(true);
+            setSureDone(false);
+            void act(() => call('POST', `/deliveries/${job.id}/delivered`, {}));
+          }}
+          onBlur={() => setSureDone(false)}
+        >
+          {sureDone ? 'Заказ у покупателя? Нажмите ещё раз' : 'Доставил'}
+        </button>
       ) : (
         <form className="crr-code" onSubmit={deliver}>
           <label className="field__label" htmlFor={`code-${job.id}`}>

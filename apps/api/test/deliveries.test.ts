@@ -3,7 +3,7 @@ import { eq } from 'drizzle-orm';
 import type { InjectOptions } from 'fastify';
 import { createHmac } from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { couriers, orders } from '../src/db/schema';
+import { couriers, orders, settings } from '../src/db/schema';
 import { DELIVERY_TEXTS } from '../src/services/delivery-flow';
 import { verifyInitData } from '../src/telegram';
 import {
@@ -710,5 +710,60 @@ describe("a courier's history for the owner", () => {
     const seen = await history(vazgen);
     expect(seen.deliveries).toEqual([]);
     expect(seen.courier.releasedCount).toBe(1);
+  });
+});
+
+describe('the code at the door, switched off by the owner', () => {
+  const codeSwitch = (on: boolean) =>
+    ctx.db
+      .insert(settings)
+      .values({ key: 'delivery_code_required', value: String(on) })
+      .onConflictDoUpdate({ target: settings.key, set: { value: String(on) } });
+
+  it('shows the buyer no code, and the courier closes the delivery with one press', async () => {
+    await codeSwitch(false);
+    await addCourier(VAZGEN, 'Вазген');
+    const product = await addProduct(ctx.db, { name: 'Пельмени', priceAmd: 2500 });
+    const placed = await postOrder(ctx.app, orderBody([{ productId: product, qty: 1 }], { deliveryMethod: 'courier', deliveryAddress: 'ул. Абовяна, 1' }));
+    expect(placed.statusCode).toBe(201);
+    expect(placed.json().order.deliveryCode).toBeNull();
+    const orderId = (await ctx.db.select({ id: orders.id }).from(orders)).at(-1)!.id;
+    await ctx.db.update(orders).set({ telegramChatId: BUYER_CHAT }).where(eq(orders.id, orderId));
+    ctx.sent.buyer.length = 0;
+
+    const delivery = (await offer(orderId)).json().delivery;
+    expect(delivery.code).toBeNull();
+    await step(VAZGEN, delivery.id, 'accept');
+    expect((await home(VAZGEN)).active).toMatchObject([{ codeRequired: false }]);
+
+    expect((await step(VAZGEN, delivery.id, 'picked-up')).statusCode).toBe(200);
+    expect(toBuyer().at(-1)).toContain('в пути');
+    expect(toBuyer().join('\n')).not.toContain('Код');
+    expect(toOwner().at(-1)).toMatch(/забрал заказ\.$/);
+
+    const done = await step(VAZGEN, delivery.id, 'delivered', {});
+    expect(done.statusCode).toBe(200);
+    expect((await getOrder(orderId)).delivery).toMatchObject({ status: 'delivered' });
+    expect((await getOrder(orderId)).status).toBe('done');
+  });
+
+  it('applies at once to an order already on the road, a locked one too, and comes back when switched on', async () => {
+    await addCourier(VAZGEN, 'Вазген');
+    const orderId = await addOrder();
+    const delivery = (await offer(orderId)).json().delivery;
+    await step(VAZGEN, delivery.id, 'accept');
+    await step(VAZGEN, delivery.id, 'picked-up');
+    const wrongCode = delivery.code === '0000' ? '1111' : '0000';
+    for (let i = 0; i < 5; i += 1) await step(VAZGEN, delivery.id, 'delivered', { code: wrongCode });
+    expect((await getOrder(orderId)).delivery).toMatchObject({ codeLocked: true });
+
+    // Switched on again in between: nothing closes without the code.
+    await codeSwitch(true);
+    expect((await step(VAZGEN, delivery.id, 'delivered', {})).statusCode).toBe(400);
+
+    await codeSwitch(false);
+    expect((await getOrder(orderId)).delivery).toMatchObject({ code: null, codeLocked: false });
+    expect((await step(VAZGEN, delivery.id, 'delivered', {})).statusCode).toBe(200);
+    expect((await getOrder(orderId)).delivery).toMatchObject({ status: 'delivered' });
   });
 });

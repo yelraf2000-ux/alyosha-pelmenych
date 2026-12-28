@@ -1264,6 +1264,7 @@ describe('settings', () => {
     customSpices: '',
     preorderEnabled: false,
     courierTrackingRequired: true,
+    deliveryCodeRequired: false,
     preorderNote: 'Будет готово через 2–3 дня',
     ...DEFAULT_BOT_TEXTS,
   };

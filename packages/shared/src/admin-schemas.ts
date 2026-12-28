@@ -122,6 +122,8 @@ export const settingsSchema = z.object({
   preorderEnabled: z.boolean(),
   /** Left out by an admin page loaded before this setting existed: off. */
   courierTrackingRequired: z.boolean().default(false),
+  /** Left out by an admin page loaded before this setting existed: on, as it always was. */
+  deliveryCodeRequired: z.boolean().default(true),
   preorderNote: shortText,
   botOrderReceived: botText,
   botOrderConfirmed: botText,

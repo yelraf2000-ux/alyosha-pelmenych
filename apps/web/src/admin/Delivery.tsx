@@ -241,7 +241,11 @@ export function OrderDelivery({ order, onChanged }: { order: AdminOrder; onChang
             )}
           </dl>
 
-          {delivery.status !== 'delivered' && (
+          {delivery.status !== 'delivered' && delivery.code === null && (
+            <p className="adm-muted">Код при вручении выключен в настройках: курьер закроет доставку кнопкой «Доставил».</p>
+          )}
+
+          {delivery.status !== 'delivered' && delivery.code !== null && (
             <p className="adm-delivery__code">
               Код покупателя: <strong>{delivery.code}</strong>
               <span className="adm-muted">

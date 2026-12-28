@@ -85,13 +85,17 @@ export async function registerCourierRoutes(app: FastifyInstance, options: Couri
         return home(request);
       });
 
-      // At the door: the buyer's four digits.
+      // At the door: the buyer's four digits, unless the shop has switched the code off.
       courier.post('/deliveries/:id/delivered', { config: options.limit }, async (request, reply) => {
         const id = idParam(request);
-        const parsed = deliveryCodeSchema.safeParse(request.body);
         if (!id) return fail(reply, 409, 'gone');
-        if (!parsed.success) return fail(reply, 400, 'invalid');
-        const result = await deliverAndTell(db, bots, request.courier, id, parsed.data.code);
+        let code: string | null = null;
+        if ((await getSettings(db)).deliveryCodeRequired) {
+          const parsed = deliveryCodeSchema.safeParse(request.body);
+          if (!parsed.success) return fail(reply, 400, 'invalid');
+          code = parsed.data.code;
+        }
+        const result = await deliverAndTell(db, bots, request.courier, id, code);
         if (result.ok) return home(request);
         if (result.error === 'wrong_code') return fail(reply, 400, 'wrong_code', { attemptsLeft: result.attemptsLeft });
         if (result.error === 'locked') return fail(reply, 409, 'locked');
