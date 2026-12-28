@@ -1378,3 +1378,9 @@
   background: #efe3c8;
   color: #6b4a12;
 }
+
+/* «Рецепты»: a section heading that follows a list of cards keeps its distance from the last card. */
+.adm-list + .adm-subhead,
+.adm-muted + .adm-subhead {
+  margin-top: 28px;
+}

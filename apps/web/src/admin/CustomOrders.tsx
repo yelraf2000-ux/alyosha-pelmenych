@@ -228,7 +228,7 @@ export function CustomOrdersPage() {
         </ul>
       )}
 
-      <h2>Заявки, оставленные раньше</h2>
+      <h2 className="adm-subhead">Заявки, оставленные раньше</h2>
 
       {actionError && (
         <p className="alert alert--error" role="alert">
