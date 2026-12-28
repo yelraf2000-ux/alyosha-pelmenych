@@ -12,6 +12,7 @@ import type {
   CourierPatch,
   AdminNewsPost,
   AdminCustomOrder,
+  AdminRecipeOrder,
   AdminOrder,
   AdminOrderSummary,
   AdminProduct,
@@ -183,6 +184,8 @@ export const adminApi = {
   liveDeliveries: () => request<AdminDelivery[]>('GET', '/deliveries'),
 
   customOrders: () => request<AdminCustomOrder[]>('GET', '/custom-orders'),
+  /** Orders that carry «Свой рецепт». */
+  recipeOrders: () => request<AdminRecipeOrder[]>('GET', '/recipe-orders'),
   setCustomOrderStatus: (id: number, status: OrderStatus) =>
     request<AdminCustomOrder>('PATCH', `/custom-orders/${id}`, { status }),
   deleteCustomOrder: (id: number) => request<{ ok: true }>('DELETE', `/custom-orders/${id}`),

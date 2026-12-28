@@ -6,6 +6,7 @@ import {
   SHOP_TIME_ZONE,
   type AdminOrder,
   type AdminOrderSummary,
+  type AdminRecipeOrder,
   type ChangeOrderStatusResult,
   type OrderCountAndSum,
   type OrderStats,
@@ -418,6 +419,31 @@ export async function deleteOrder(db: Db, id: number): Promise<boolean> {
 }
 
 /** SPEC §7 "today view": how many orders are waiting and how much of each product they need. */
+/** Every order with «Свой рецепт» in it, newest first: the «Рецепты» page shows them above the old requests. */
+export async function listRecipeOrders(db: Db): Promise<AdminRecipeOrder[]> {
+  const rows = await db
+    .select({ order: orders, recipe: orderRecipes })
+    .from(orderRecipes)
+    .innerJoin(orders, eq(orders.id, orderRecipes.orderId))
+    .orderBy(desc(orders.id))
+    .limit(200);
+  return rows.map(({ order, recipe }) => ({
+    orderId: order.id,
+    publicNumber: order.publicNumber,
+    status: order.status,
+    customerName: order.customerName,
+    createdAt: order.createdAt.toISOString(),
+    recipe: {
+      recipeName: recipe.recipeName,
+      base: recipe.base,
+      modifiers: recipe.modifiers,
+      spices: recipe.spices,
+      weightGrams: recipe.weightGrams,
+      priceAmd: recipe.priceAmd,
+    },
+  }));
+}
+
 export async function getToday(db: Db): Promise<Omit<TodayView, 'newCustomOrders' | 'pendingCouriers'>> {
   // A packed order is still open, but its goods are already off the table: nothing left to hand out for it.
   const active: OrderStatus[] = ['new', 'confirmed'];

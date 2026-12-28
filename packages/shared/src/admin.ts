@@ -44,6 +44,16 @@ export interface AdminOrderSummary {
   createdAt: string;
 }
 
+/** An order that carries «Свой рецепт», as the «Рецепты» page lists it. */
+export interface AdminRecipeOrder {
+  orderId: number;
+  publicNumber: string;
+  status: OrderStatus;
+  customerName: string;
+  createdAt: string;
+  recipe: OrderRecipe;
+}
+
 export interface AdminOrder extends AdminOrderSummary {
   customerTelegram: string | null;
   comment: string | null;

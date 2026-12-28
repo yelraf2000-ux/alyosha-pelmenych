@@ -42,7 +42,7 @@ import {
 } from './auth';
 import type { Db } from './db/client';
 import { PASSWORD_CHANGED_TEXT } from './services/admin-bot';
-import { deleteOrder, editOrder, getOrder, getOrderStats, getToday, listOrders, setOrderNote, setRecipePrice } from './services/admin-orders';
+import { deleteOrder, editOrder, getOrder, getOrderStats, getToday, listOrders, listRecipeOrders, setOrderNote, setRecipePrice } from './services/admin-orders';
 import { finishPasswordReset } from './services/admin-password';
 import { categoryExists, createCategory, deleteCategory, listAdminCategories, renameCategory } from './services/categories';
 import { contactButton, orderChatId, recipePricedText, type BuyerBot } from './services/buyer-bot';
@@ -609,6 +609,9 @@ export async function registerAdminRoutes(app: FastifyInstance, options: AdminRo
       // ----- «Свой рецепт» requests -----
 
       admin.get('/custom-orders', async () => listCustomOrders(db));
+
+      // Recipes ordered through the cart live in orders; this is the same page's list of them.
+      admin.get('/recipe-orders', async () => listRecipeOrders(db));
 
       admin.patch('/custom-orders/:id', async (request, reply) => {
         const id = idParam(request);

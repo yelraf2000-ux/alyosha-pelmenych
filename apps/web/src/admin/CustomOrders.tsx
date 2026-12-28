@@ -1,5 +1,6 @@
-import { formatAmd, formatKg, type AdminCustomOrder, type OrderStatus } from '@alyosha/shared';
+import { formatAmd, formatKg, type AdminCustomOrder, type AdminRecipeOrder, type OrderStatus } from '@alyosha/shared';
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { adminApi } from './api';
 import { ContactLinks, errorText, formatDateTime, LoadState, OwnerNote, PageHead, StatusBadge, useLoad } from './shared';
 
@@ -160,7 +161,49 @@ function RecipeCard({
 }
 
 /** «Свой рецепт» requests: what the buyer put together and how to reach them. There is no price here. */
+/** A recipe that came through the cart: shown here, handled in its order. */
+function RecipeOrderCard({ item }: { item: AdminRecipeOrder }) {
+  const { recipe } = item;
+  return (
+    <li className="adm-card adm-recipe">
+      <div className="adm-recipe__head">
+        <span className="adm-row__main">
+          <strong>{item.publicNumber}</strong>
+          <StatusBadge status={item.status} />
+        </span>
+        <span className="adm-muted">{formatDateTime(item.createdAt)}</span>
+      </div>
+      <p className="adm-recipe__name">
+        «{recipe.recipeName}» · {formatKg(recipe.weightGrams)} · {recipe.priceAmd === null ? 'цена не названа' : formatAmd(recipe.priceAmd)}
+      </p>
+      <dl className="adm-recipe__parts">
+        <div>
+          <dt>Основа</dt>
+          <dd>{recipe.base}</dd>
+        </div>
+        <div>
+          <dt>Начинка</dt>
+          <dd>{recipe.modifiers.length ? recipe.modifiers.join(', ') : '—'}</dd>
+        </div>
+        <div>
+          <dt>Специи</dt>
+          <dd>{recipe.spices.length ? recipe.spices.join(', ') : '—'}</dd>
+        </div>
+      </dl>
+      <p>
+        <strong>{item.customerName}</strong>
+      </p>
+      <div className="adm-actions">
+        <Link to={`/admin/orders/${item.orderId}`} className="btn btn--primary">
+          Открыть заказ
+        </Link>
+      </div>
+    </li>
+  );
+}
+
 export function CustomOrdersPage() {
+  const recipeOrders = useLoad(() => adminApi.recipeOrders(), [], { refreshOnFocus: true });
   const { data: orders, setData, error, reload } = useLoad(() => adminApi.customOrders(), [], { refreshOnFocus: true });
   const [actionError, setActionError] = useState<string | null>(null);
 
@@ -168,9 +211,24 @@ export function CustomOrdersPage() {
     <>
       <PageHead title="Свои рецепты" />
       <p className="adm-muted">
-        Здесь остались заявки, оставленные раньше. Новые рецепты приходят в «Заказы» с пометкой «свой рецепт»: там же
-        ставится цена и вызывается курьер. Что можно выбрать, настраивается в «Настройках».
+        Рецепты из заказов: цена, адрес и курьер — в самом заказе. Ниже остались заявки, оставленные раньше. Что можно
+        выбрать, настраивается в «Настройках».
       </p>
+
+      <h2>В заказах</h2>
+      {!recipeOrders.data ? (
+        <LoadState error={recipeOrders.error} onRetry={recipeOrders.reload} />
+      ) : recipeOrders.data.length === 0 ? (
+        <p className="adm-muted">Заказов с рецептом пока нет.</p>
+      ) : (
+        <ul className="adm-list">
+          {recipeOrders.data.map((item) => (
+            <RecipeOrderCard key={item.orderId} item={item} />
+          ))}
+        </ul>
+      )}
+
+      <h2>Заявки, оставленные раньше</h2>
 
       {actionError && (
         <p className="alert alert--error" role="alert">
