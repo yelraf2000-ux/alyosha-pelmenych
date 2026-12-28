@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { checkPromoCode, getDeliveryPricing, IS_DEMO, quoteDelivery, submitOrder } from '../api';
-import { pricesByDistance, yandexPlaceWidgetUrl, type DeliveryPricing, type DeliveryQuote, type GeoPoint } from '@alyosha/shared';
+import { formatKg, pricesByDistance, yandexPlaceWidgetUrl, type DeliveryPricing, type DeliveryQuote, type GeoPoint } from '@alyosha/shared';
 import { AddressField } from '../components/AddressField';
 import { AddressMap } from '../components/AddressMap';
 import { Field } from '../components/Field';
@@ -107,7 +107,7 @@ export default function CheckoutPage() {
     </>
   );
 
-  if (cart.lines.length === 0) {
+  if (cart.isEmpty) {
     return (
       <div className="section container narrow state">
         <h1>{t.cart.emptyTitle}</h1>
@@ -194,7 +194,8 @@ export default function CheckoutPage() {
         deliveryPoint: priced ? point : null,
         website,
         items: cartItems(),
-        promoCode: promo?.code ?? null,
+        recipe: cart.recipe,
+        promoCode: cart.lines.length > 0 ? (promo?.code ?? null) : null,
       });
 
       if (result.ok) {
@@ -218,6 +219,8 @@ export default function CheckoutPage() {
         setFailure(t.checkout.promoStopped);
       } else if (result.error === 'too_far') {
         setFailure(t.checkout.distanceTooFar);
+      } else if (result.error === 'recipe_unavailable') {
+        setFailure(t.custom.optionGone);
       } else {
         setFailure(result.error === 'rate_limited' ? t.checkout.rateLimited : t.checkout.failed);
       }
@@ -408,12 +411,20 @@ export default function CheckoutPage() {
                 <span>{formatAmd(lineTotal)}</span>
               </li>
             ))}
+            {cart.recipe && (
+              <li>
+                <span>{t.custom.cartLine(cart.recipe.recipeName, formatKg(cart.recipe.weightGrams))}</span>
+                <span>{t.custom.priceLater}</span>
+              </li>
+            )}
           </ul>
+          {cart.recipe && <p className="muted small">{t.custom.priceLaterNote}</p>}
           {settings.preorderEnabled && cart.lines.some((line) => line.qty > line.product.stockQty) && (
             <p className="buy__preorder">{t.checkout.preorderNote(settings.preorderNote)}</p>
           )}
 
-          <div className="promo">
+          {/* A recipe alone has no sum a code could take a discount from. */}
+          <div className="promo" style={cart.lines.length === 0 ? { display: 'none' } : undefined}>
             {promo ? (
               <p className="promo__applied">
                 <span>{t.checkout.promoApplied(promo.code)}</span>
@@ -490,7 +501,13 @@ export default function CheckoutPage() {
             </div>
             <div className="totals__total">
               <dt>{t.cart.total}</dt>
-              <dd>{deliveryExtra || feePending ? t.cart.plusDelivery(formatAmd(total)) : formatAmd(total)}</dd>
+              <dd>
+                {deliveryExtra || feePending
+                  ? t.cart.plusDelivery(cart.recipe ? t.custom.plusRecipe(formatAmd(total)) : formatAmd(total))
+                  : cart.recipe
+                    ? t.custom.plusRecipe(formatAmd(total))
+                    : formatAmd(total)}
+              </dd>
             </div>
           </dl>
 

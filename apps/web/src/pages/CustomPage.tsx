@@ -8,13 +8,11 @@ import {
   optionLines,
 } from '@alyosha/shared';
 import { useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { Link } from 'react-router-dom';
-import { submitCustomOrder } from '../api';
+import { Link, useNavigate } from 'react-router-dom';
 import { Field } from '../components/Field';
-import { TelegramFollow } from '../components/TelegramFollow';
 import { t } from '../i18n';
 import { useTitle } from '../lib/useTitle';
-import { normalizePhone, normalizeTelegram, validateName, validatePhone, validateTelegram } from '../lib/validation';
+import { useCart } from '../state/CartContext';
 import { useShop } from '../state/ShopContext';
 
 function Step({ number, title, error, children }: { number: number; title: string; error?: string | null; children: ReactNode }) {
@@ -44,54 +42,31 @@ function toggle(chosen: string[], option: string): string[] {
 }
 
 /**
- * «Свой рецепт»: the buyer puts together пельмени of their own (base, additions, spices, a name),
- * says how much and leaves contacts. It is a request, not a cart order: there is no price on the
- * site, the owner calls back with one. What can be chosen comes from the shop's settings.
+ * «Свой рецепт»: the buyer puts together пельмени of their own (base, additions, spices, a name)
+ * and says how much. The recipe then goes to the cart and through the same checkout as any goods:
+ * delivery or pickup, the address, the contacts. There is no price on the site: the owner names
+ * one when he confirms. What can be chosen comes from the shop's settings.
  */
 export default function CustomPage() {
   useTitle(t.custom.title);
   const { settings } = useShop();
+  const cart = useCart();
+  const navigate = useNavigate();
   const formRef = useRef<HTMLFormElement>(null);
 
-  const [base, setBase] = useState('');
-  const [modifiers, setModifiers] = useState<string[]>([]);
-  const [spices, setSpices] = useState<string[]>([]);
-  const [recipeName, setRecipeName] = useState('');
-  const [grams, setGrams] = useState(CUSTOM_MIN_GRAMS);
-  const [name, setName] = useState('');
-  const [phone, setPhone] = useState('');
-  const [telegram, setTelegram] = useState('');
-  const [comment, setComment] = useState('');
-  const [website, setWebsite] = useState('');
+  // A recipe already in the cart is opened for changing.
+  const [base, setBase] = useState(cart.recipe?.base ?? '');
+  const [modifiers, setModifiers] = useState<string[]>(cart.recipe?.modifiers ?? []);
+  const [spices, setSpices] = useState<string[]>(cart.recipe?.spices ?? []);
+  const [recipeName, setRecipeName] = useState(cart.recipe?.recipeName ?? '');
+  const [grams, setGrams] = useState<number>(cart.recipe?.weightGrams ?? CUSTOM_MIN_GRAMS);
   const [showErrors, setShowErrors] = useState(false);
-  const [submitting, setSubmitting] = useState(false);
-  const [failure, setFailure] = useState<string | null>(null);
-  /** Set once the request is in: the link to the shop's Telegram bot for it, or null if there is no bot. */
-  const [sent, setSent] = useState<{ telegramLink: string | null; telegramLinked?: boolean } | null>(null);
 
   const bases = useMemo(() => optionLines(settings?.customBases ?? ''), [settings]);
   const offeredModifiers = useMemo(() => optionLines(settings?.customModifiers ?? ''), [settings]);
   const offeredSpices = useMemo(() => optionLines(settings?.customSpices ?? ''), [settings]);
 
   if (!settings) return null;
-
-  if (sent) {
-    return (
-      <div className="section container narrow success">
-        <div className="success__mark" aria-hidden="true">
-          <span>✓</span>
-        </div>
-        <h1>{t.custom.sentTitle}</h1>
-        <p className="lead">{t.custom.sentText}</p>
-        <TelegramFollow link={sent.telegramLink} linked={sent.telegramLinked} />
-        <div className="success__links">
-          <Link to="/" className="btn btn--primary">
-            {t.success.toHome}
-          </Link>
-        </div>
-      </div>
-    );
-  }
 
   // No bases in the settings is the owner's way of switching the page off.
   if (bases.length === 0) {
@@ -106,19 +81,16 @@ export default function CustomPage() {
     );
   }
 
+  // What the shop stopped offering since the recipe was put together is quietly left out.
   const errors = {
-    base: base ? null : t.custom.errors.base,
+    base: bases.includes(base) ? null : t.custom.errors.base,
     recipeName: recipeName.trim() ? null : t.custom.errors.recipeName,
-    name: validateName(name),
-    phone: validatePhone(phone),
-    telegram: validateTelegram(telegram),
   };
   const hasErrors = Object.values(errors).some(Boolean);
 
-  async function handleSubmit(event: FormEvent) {
+  function handleSubmit(event: FormEvent) {
     event.preventDefault();
     setShowErrors(true);
-    setFailure(null);
     if (hasErrors) {
       // Bring the first problem into view: the button is far below the first steps.
       requestAnimationFrame(() => {
@@ -128,33 +100,14 @@ export default function CustomPage() {
       });
       return;
     }
-    if (submitting) return;
-
-    setSubmitting(true);
-    try {
-      const result = await submitCustomOrder({
-        recipeName: recipeName.trim(),
-        base,
-        modifiers,
-        spices,
-        weightGrams: grams,
-        customerName: name.trim(),
-        customerPhone: normalizePhone(phone) ?? phone,
-        customerTelegram: telegram.trim() ? normalizeTelegram(telegram) : null,
-        comment: comment.trim() || null,
-        website,
-      });
-      if (result.ok) {
-        setSent({ telegramLink: result.telegramLink, telegramLinked: result.telegramLinked });
-        window.scrollTo({ top: 0 });
-      } else {
-        setFailure(result.error === 'rate_limited' ? t.checkout.rateLimited : t.custom.failed);
-      }
-    } catch {
-      setFailure(t.custom.failed);
-    } finally {
-      setSubmitting(false);
-    }
+    cart.setRecipe({
+      recipeName: recipeName.trim(),
+      base,
+      modifiers: modifiers.filter((option) => offeredModifiers.includes(option)),
+      spices: spices.filter((option) => offeredSpices.includes(option)),
+      weightGrams: grams,
+    });
+    navigate('/checkout');
   }
 
   const list = (options: string[]) => (options.length > 0 ? options.join(', ') : t.custom.none);
@@ -267,48 +220,6 @@ export default function CustomPage() {
               <p className="muted small">{t.custom.weightHint(formatKg(CUSTOM_MIN_GRAMS))}</p>
             </div>
           </fieldset>
-
-          <fieldset className="panel">
-            <legend>{t.checkout.contactsTitle}</legend>
-            <Field
-              label={t.form.name}
-              value={name}
-              onChange={setName}
-              required
-              autoComplete="name"
-              error={showErrors ? errors.name : null}
-            />
-            <Field
-              label={t.form.phone}
-              value={phone}
-              onChange={setPhone}
-              required
-              type="tel"
-              inputMode="tel"
-              autoComplete="tel"
-              placeholder="+374"
-              hint={t.form.phoneHint}
-              error={showErrors ? errors.phone : null}
-            />
-            <Field
-              label={t.form.telegram}
-              value={telegram}
-              onChange={setTelegram}
-              autoCapitalize="none"
-              autoCorrect="off"
-              placeholder="@username"
-              error={showErrors ? errors.telegram : null}
-            />
-            <Field label={t.form.comment} value={comment} onChange={setComment} multiline />
-
-            {/* Honeypot: hidden from people, tempting for bots. */}
-            <div className="hp" aria-hidden="true">
-              <label>
-                {t.checkout.hp}
-                <input tabIndex={-1} autoComplete="off" value={website} onChange={(event) => setWebsite(event.target.value)} />
-              </label>
-            </div>
-          </fieldset>
         </div>
 
         <aside className="summary">
@@ -345,16 +256,10 @@ export default function CustomPage() {
               {t.checkout.fixErrors}
             </p>
           )}
-          {failure && (
-            <p className="alert alert--error" role="alert">
-              {failure}
-            </p>
-          )}
-
-          <button type="submit" className="btn btn--primary btn--block btn--lg" disabled={submitting}>
-            {submitting ? t.checkout.submitting : t.custom.submit}
+          <button type="submit" className="btn btn--primary btn--block btn--lg">
+            {t.custom.toCheckout}
           </button>
-          <p className="muted small">{t.custom.afterSubmit}</p>
+          <p className="muted small">{t.custom.beforeCheckout}</p>
         </aside>
       </form>
     </div>

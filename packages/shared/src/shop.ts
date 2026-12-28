@@ -170,6 +170,26 @@ export function formatKg(grams: number): string {
   return `${String(grams / 1000).replace('.', ',')} кг`;
 }
 
+/** The «Свой рецепт» part of an order as the buyer put it together. */
+export interface RecipeInput {
+  /** The buyer's name for the recipe; it goes on the package. */
+  recipeName: string;
+  base: string;
+  modifiers: string[];
+  spices: string[];
+  weightGrams: number;
+}
+
+/** A recipe inside an order. It has no price on the site: the owner names one (`priceAmd`) afterwards. */
+export interface OrderRecipe extends RecipeInput {
+  priceAmd: number | null;
+}
+
+/** «Свой рецепт «Острые», 2 кг»: the recipe as one line among an order's goods. */
+export function recipeLabel(recipe: Pick<RecipeInput, 'recipeName' | 'weightGrams'>): string {
+  return `Свой рецепт «${recipe.recipeName}», ${formatKg(recipe.weightGrams)}`;
+}
+
 /** What the checkout form sends. The server validates it with `orderInputSchema`. */
 export interface OrderInput {
   customerName: string;
@@ -182,7 +202,10 @@ export interface OrderInput {
   deliveryPoint?: { lat: number; lng: number } | null;
   /** Honeypot: real buyers never fill it. */
   website: string;
+  /** May be empty when the order is a recipe alone. */
   items: { productId: number; qty: number }[];
+  /** The buyer's own recipe, ordered with the goods or by itself. */
+  recipe?: RecipeInput | null;
   /** A promo code the buyer typed, if any. The server decides what it is worth. */
   promoCode?: string | null;
 }
@@ -199,6 +222,8 @@ export interface OrderItemView {
 export interface OrderView {
   publicNumber: string;
   items: OrderItemView[];
+  /** The buyer's own recipe in this order; its price is not in the sums until the owner names it. */
+  recipe?: OrderRecipe | null;
   itemsTotalAmd: number;
   /** Taken off the goods by a promo code; 0 without one. */
   discountAmd: number;
@@ -243,6 +268,8 @@ export type SubmitOrderResult =
   | { ok: false; error: 'promo'; problem: PromoProblem }
   /** The address is past the last delivery band, or off the roads the shop knows. */
   | { ok: false; error: 'too_far' }
+  /** The recipe names something the shop no longer offers (or «Свой рецепт» is switched off). */
+  | { ok: false; error: 'recipe_unavailable' }
   | { ok: false; error: 'invalid' }
   | { ok: false; error: 'rate_limited' };
 

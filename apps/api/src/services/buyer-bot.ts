@@ -1,6 +1,7 @@
 import {
   formatAmd,
   formatKg,
+  recipeLabel,
   type AdminCustomOrder,
   type AdminOrder,
   DEFAULT_BOT_PICKUP_CONFIRMED,
@@ -213,11 +214,21 @@ function orderLines(order: AdminOrder, settings: Pick<Settings, 'preorderNote'>)
     ...order.items.map(
       (item) => `• ${escapeHtml(item.name)} × ${item.qty} — ${formatAmd(item.priceAmd * item.qty)}${preorderMark(item)}`,
     ),
+    ...(order.recipe
+      ? [
+          `• ${escapeHtml(recipeLabel(order.recipe))} — ${order.recipe.priceAmd === null ? 'цену сообщим' : formatAmd(order.recipe.priceAmd)}`,
+        ]
+      : []),
     ...(order.isPreorder ? [`⏳ Под заказ: ${escapeHtml(settings.preorderNote)}`] : []),
     '',
     ...(order.discountAmd > 0 ? [`Скидка по промокоду ${escapeHtml(order.promoCode ?? '')}: −${formatAmd(order.discountAmd)}`] : []),
-    `<b>Итого: ${formatAmd(order.totalAmd)}${order.deliveryExtra ? ' + доставка' : ''}</b>`,
+    `<b>Итого: ${formatAmd(order.totalAmd)}${order.recipe && order.recipe.priceAmd === null ? ' + рецепт' : ''}${order.deliveryExtra ? ' + доставка' : ''}</b>`,
   ];
+}
+
+/** Sent when the owner names the price of the recipe in an order. */
+export function recipePricedText(order: AdminOrder, settings: Pick<Settings, 'preorderNote'>): string {
+  return ['🥟 <b>Цена вашего рецепта известна</b>', '', ...orderLines(order, settings)].join('\n');
 }
 
 type BotSettings = Pick<Settings, 'preorderNote' | BotTextKey>;

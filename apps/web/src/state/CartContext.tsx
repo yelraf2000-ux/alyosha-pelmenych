@@ -1,10 +1,11 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { orderableQty } from '@alyosha/shared';
 import { t } from '../i18n';
-import type { Product } from '../types';
+import type { Product, RecipeInput } from '../types';
 import { useShop } from './ShopContext';
 
 const CART_KEY = 'ap_cart_v1';
+const RECIPE_KEY = 'ap_cart_recipe_v1';
 
 interface StoredLine {
   productId: number;
@@ -21,6 +22,11 @@ interface CartState {
   lines: CartLine[];
   count: number;
   subtotal: number;
+  /** «Свой рецепт» waiting to be ordered: one at a time, with the goods or alone. It has no price yet. */
+  recipe: RecipeInput | null;
+  setRecipe: (recipe: RecipeInput | null) => void;
+  /** Nothing to order: no goods and no recipe. */
+  isEmpty: boolean;
   notice: string | null;
   qtyOf: (productId: number) => number;
   /** Adds up to `qty`, never more than is in stock. */
@@ -52,6 +58,22 @@ function loadCart(): StoredLine[] {
   }
 }
 
+function loadRecipe(): RecipeInput | null {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(RECIPE_KEY) ?? 'null') as RecipeInput | null;
+    const ok =
+      parsed !== null &&
+      typeof parsed.recipeName === 'string' &&
+      typeof parsed.base === 'string' &&
+      Array.isArray(parsed.modifiers) &&
+      Array.isArray(parsed.spices) &&
+      Number.isInteger(parsed.weightGrams);
+    return ok ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
 function saveCart(items: StoredLine[]): void {
   try {
     localStorage.setItem(CART_KEY, JSON.stringify(items));
@@ -63,6 +85,7 @@ function saveCart(items: StoredLine[]): void {
 export function CartProvider({ children }: { children: ReactNode }) {
   const { products, loading, settings } = useShop();
   const [items, setItems] = useState<StoredLine[]>(loadCart);
+  const [recipe, setRecipe] = useState<RecipeInput | null>(loadRecipe);
   const [notice, setNotice] = useState<string | null>(null);
 
   const byId = useMemo(() => new Map(products.map((p) => [p.id, p])), [products]);
@@ -70,6 +93,15 @@ export function CartProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     saveCart(items);
   }, [items]);
+
+  useEffect(() => {
+    try {
+      if (recipe) localStorage.setItem(RECIPE_KEY, JSON.stringify(recipe));
+      else localStorage.removeItem(RECIPE_KEY);
+    } catch {
+      // storage unavailable: the recipe lives until the tab is closed
+    }
+  }, [recipe]);
 
   // Stock may have dropped since the cart was filled (another buyer, another tab).
   useEffect(() => {
@@ -120,6 +152,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
 
   const clear = useCallback(() => {
     setItems([]);
+    setRecipe(null);
     setNotice(null);
   }, []);
 
@@ -132,8 +165,11 @@ export function CartProvider({ children }: { children: ReactNode }) {
     });
     return {
       lines,
-      count: lines.reduce((sum, line) => sum + line.qty, 0),
+      count: lines.reduce((sum, line) => sum + line.qty, 0) + (recipe ? 1 : 0),
       subtotal: lines.reduce((sum, line) => sum + line.lineTotal, 0),
+      recipe,
+      setRecipe,
+      isEmpty: lines.length === 0 && !recipe,
       notice,
       qtyOf: (productId) => items.find((line) => line.productId === productId)?.qty ?? 0,
       add,
@@ -142,7 +178,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
       clear,
       dismissNotice,
     };
-  }, [items, byId, notice, add, setQty, remove, clear, dismissNotice]);
+  }, [items, byId, recipe, notice, add, setQty, remove, clear, dismissNotice]);
 
   return <CartContext.Provider value={value}>{children}</CartContext.Provider>;
 }

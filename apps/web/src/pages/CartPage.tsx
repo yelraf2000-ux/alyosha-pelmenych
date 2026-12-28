@@ -1,4 +1,4 @@
-import { orderableQty } from '@alyosha/shared';
+import { formatKg, orderableQty } from '@alyosha/shared';
 import { useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ProductPhoto } from '../components/ProductPhoto';
@@ -40,7 +40,7 @@ export default function CartPage() {
     window.setTimeout(() => remove(productId), 1200);
   };
 
-  if (cart.lines.length === 0) {
+  if (cart.isEmpty) {
     return (
       <div className="section container narrow state">
         <h1>{t.cart.emptyTitle}</h1>
@@ -110,13 +110,34 @@ export default function CartPage() {
               </div>
             </li>
           ))}
+          {cart.recipe && (
+            <li className="line line--recipe">
+              <div className="line__info">
+                <Link to="/custom" className="line__name">
+                  {t.custom.cartLine(cart.recipe.recipeName, formatKg(cart.recipe.weightGrams))}
+                </Link>
+                <span className="muted">
+                  {[cart.recipe.base, ...cart.recipe.modifiers, ...cart.recipe.spices].join(', ')}
+                </span>
+                <span className="muted small">{t.custom.priceLaterNote}</span>
+              </div>
+              <div className="line__controls">
+                <Link to="/custom" className="link-btn">
+                  {t.custom.change}
+                </Link>
+                <button type="button" className="link-btn" onClick={() => cart.setRecipe(null)}>
+                  {t.custom.remove}
+                </button>
+              </div>
+            </li>
+          )}
         </ul>
 
         <aside className="summary">
           <dl className="totals">
             <div>
               <dt>{t.cart.subtotal}</dt>
-              <dd>{formatAmd(cart.subtotal)}</dd>
+              <dd>{cart.recipe ? t.custom.plusRecipe(formatAmd(cart.subtotal)) : formatAmd(cart.subtotal)}</dd>
             </div>
           </dl>
           {/* Below the threshold: how much is missing. At or above it: the good news, for as long as it holds. */}

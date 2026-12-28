@@ -42,10 +42,10 @@ import {
 } from './auth';
 import type { Db } from './db/client';
 import { PASSWORD_CHANGED_TEXT } from './services/admin-bot';
-import { deleteOrder, editOrder, getOrder, getOrderStats, getToday, listOrders, setOrderNote } from './services/admin-orders';
+import { deleteOrder, editOrder, getOrder, getOrderStats, getToday, listOrders, setOrderNote, setRecipePrice } from './services/admin-orders';
 import { finishPasswordReset } from './services/admin-password';
 import { categoryExists, createCategory, deleteCategory, listAdminCategories, renameCategory } from './services/categories';
-import type { BuyerBot } from './services/buyer-bot';
+import { contactButton, orderChatId, recipePricedText, type BuyerBot } from './services/buyer-bot';
 import { getDeliveryPricing, saveDeliveryPricing } from './services/delivery-pricing';
 import type { RoadDistance } from './services/roads';
 import { getCourierHistory } from './services/courier-history';
@@ -501,6 +501,24 @@ export async function registerAdminRoutes(app: FastifyInstance, options: AdminRo
           return result;
         }
         return result;
+      });
+
+      // The price of the recipe in an order: the sums follow, and the buyer who connected the bot is told.
+      admin.put('/orders/:id/recipe-price', async (request, reply) => {
+        const id = idParam(request);
+        if (!id) return fail(reply, 404, 'not_found');
+        const parsed = customPriceSchema.safeParse(request.body);
+        if (!parsed.success) return fail(reply, 400, 'invalid');
+        const order = await setRecipePrice(db, id, parsed.data.priceAmd);
+        if (!order) return fail(reply, 404, 'not_found');
+        if (bots.shop && parsed.data.priceAmd !== null) {
+          const chatId = await orderChatId(db, id);
+          if (chatId !== null) {
+            const settings = await getSettings(db);
+            void bots.shop.send(chatId, recipePricedText(order, settings), contactButton(settings));
+          }
+        }
+        return order;
       });
 
       // ----- An order's delivery by a courier -----
