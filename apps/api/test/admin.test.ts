@@ -512,6 +512,7 @@ describe('admin orders', () => {
       packedOrders: 0,
       newCustomOrders: 0,
       pendingCouriers: 0,
+      recipes: [],
       totals: [
         { productId: a, name: 'Пельмени', qty: 5 },
         { productId: b, name: 'Манты', qty: 4 },

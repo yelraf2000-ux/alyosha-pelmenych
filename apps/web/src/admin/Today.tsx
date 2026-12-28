@@ -1,3 +1,4 @@
+import { formatKg } from '@alyosha/shared';
 import { Link } from 'react-router-dom';
 import { adminApi } from './api';
 import { LoadState, PageHead, useLoad } from './shared';
@@ -50,14 +51,14 @@ export function TodayPage() {
           <section className="adm-card">
             <h2>Сколько нужно отдать</h2>
             <p className="adm-muted">По новым и подтверждённым заказам вместе. Собранные заказы сюда уже не входят.</p>
-            {data.totals.length === 0 ? (
+            {data.totals.length === 0 && data.recipes.length === 0 ? (
               <p>Активных заказов нет.</p>
             ) : (
               <table className="adm-table">
                 <thead>
                   <tr>
                     <th>Товар</th>
-                    <th className="adm-num">Штук</th>
+                    <th className="adm-num">Сколько</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -65,6 +66,14 @@ export function TodayPage() {
                     <tr key={row.productId}>
                       <td>{row.name}</td>
                       <td className="adm-num">{row.qty}</td>
+                    </tr>
+                  ))}
+                  {data.recipes.map((row) => (
+                    <tr key={`r${row.orderId}`}>
+                      <td>
+                        <Link to={`/admin/orders/${row.orderId}`}>Свой рецепт «{row.recipeName}»</Link>
+                      </td>
+                      <td className="adm-num">{formatKg(row.weightGrams)}</td>
                     </tr>
                   ))}
                 </tbody>

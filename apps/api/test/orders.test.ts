@@ -1,7 +1,7 @@
 import { sql } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { formatOrderMessage } from '../src/notify';
-import { editOrder, getOrder, setRecipePrice } from '../src/services/admin-orders';
+import { editOrder, getOrder, getToday, setRecipePrice } from '../src/services/admin-orders';
 import { addProduct, countRows, createTestContext, orderBody, postOrder, stockOf, type TestContext } from './helpers';
 
 let ctx: TestContext;
@@ -317,6 +317,8 @@ describe('«Свой рецепт» as an order', () => {
     expect(response.statusCode).toBe(201);
     expect(response.json().order).toMatchObject({ itemsTotalAmd: 4000, totalAmd: 4000, recipe: { recipeName: 'Пельмени Рафа' } });
     expect(await stockOf(ctx.db, id)).toBe(3);
+    // The owner's «Сколько нужно отдать» lists the recipe next to the goods.
+    expect(await getToday(ctx.db)).toMatchObject({ totals: [{ qty: 2 }], recipes: [{ recipeName: 'Пельмени Рафа', weightGrams: 2500 }] });
   });
 
   it('refuses a recipe with something the shop does not offer, and an order with nothing in it', async () => {

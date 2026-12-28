@@ -442,7 +442,15 @@ export async function getToday(db: Db): Promise<Omit<TodayView, 'newCustomOrders
     .groupBy(orderItems.productId, products.name, products.sortOrder)
     .orderBy(asc(products.sortOrder), asc(orderItems.productId));
 
+  const recipes = await db
+    .select({ orderId: orderRecipes.orderId, recipeName: orderRecipes.recipeName, weightGrams: orderRecipes.weightGrams })
+    .from(orderRecipes)
+    .innerJoin(orders, eq(orders.id, orderRecipes.orderId))
+    .where(inArray(orders.status, active))
+    .orderBy(asc(orderRecipes.orderId));
+
   return {
+    recipes,
     newOrders: byStatus.find((row) => row.status === 'new')?.n ?? 0,
     confirmedOrders: byStatus.find((row) => row.status === 'confirmed')?.n ?? 0,
     packedOrders: byStatus.find((row) => row.status === 'packed')?.n ?? 0,

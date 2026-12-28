@@ -118,6 +118,8 @@ export interface TodayView {
   pendingCouriers: number;
   /** Total quantity per product across orders that are new or confirmed; a packed order is no longer counted. */
   totals: { productId: number; name: string; qty: number }[];
+  /** «Свой рецепт» in those same orders: made to order, so each is listed by itself. */
+  recipes: { orderId: number; recipeName: string; weightGrams: number }[];
 }
 
 /** The shop's clock: an order belongs to the day it was placed on in Yerevan. */
