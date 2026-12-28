@@ -229,9 +229,6 @@ export function DeliveryPricesPage() {
                     onChange={(event) => change(index, { shopAmd: event.target.value.replace(/[^\d]/g, '').slice(0, 6) })}
                   />
                 </label>
-                {row.priceAmd !== '' && Number(row.shopAmd) > 0 && Number(row.shopAmd) <= Number(row.priceAmd) && (
-                  <span className="adm-muted adm-bands__pay">Курьеру: {formatAmd(Number(row.priceAmd) - Number(row.shopAmd))}</span>
-                )}
                 <button
                   type="button"
                   className="btn adm-danger"
@@ -242,6 +239,9 @@ export function DeliveryPricesPage() {
                 >
                   Убрать
                 </button>
+                {row.priceAmd !== '' && Number(row.shopAmd) > 0 && Number(row.shopAmd) <= Number(row.priceAmd) && (
+                  <span className="adm-muted adm-bands__pay">Курьеру: {formatAmd(Number(row.priceAmd) - Number(row.shopAmd))}</span>
+                )}
               </li>
             ))}
           </ul>

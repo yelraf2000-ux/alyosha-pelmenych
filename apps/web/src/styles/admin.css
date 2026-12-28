@@ -1294,9 +1294,10 @@
   max-width: 180px;
 }
 
+/* Under its row, so that a share typed in does not push the fields about. */
 .adm-bands__pay {
-  align-self: center;
-  padding-top: 18px;
+  flex-basis: 100%;
+  margin-top: -6px;
 }
 
 .adm-delivery__pay {
