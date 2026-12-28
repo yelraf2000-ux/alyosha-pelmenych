@@ -111,8 +111,11 @@ export default function OrderSuccessPage() {
               <dt>{t.cart.total}</dt>
               <dd>
                 {(() => {
-                  const sum = order.recipe && order.recipe.priceAmd === null ? t.custom.plusRecipe(formatAmd(order.totalAmd)) : formatAmd(order.totalAmd);
-                  return order.deliveryExtra ? t.cart.plusDelivery(sum) : sum;
+                  const amount = formatAmd(order.totalAmd);
+                  if (order.recipe && order.recipe.priceAmd === null) {
+                    return order.deliveryExtra ? t.custom.plusRecipeAndDelivery(order.totalAmd, amount) : t.custom.plusRecipe(order.totalAmd, amount);
+                  }
+                  return order.deliveryExtra ? t.cart.plusDelivery(amount) : amount;
                 })()}
               </dd>
             </div>

@@ -240,7 +240,10 @@ export const ru = {
     cartLine: (name: string, weight: string) => `Свой рецепт «${name}», ${weight}`,
     change: 'Изменить',
     remove: 'Убрать',
-    plusRecipe: (sum: string) => `${sum} + рецепт`,
+    /** A sum that still lacks the recipe's price. With nothing else in it there is no «0 ֏» to show: a zero reads as "free". */
+    plusRecipe: (amountAmd: number, sum: string) => (amountAmd === 0 ? 'рецепт — цену назовём' : `${sum} + рецепт`),
+    /** The same, where delivery is still to be added as well. */
+    plusRecipeAndDelivery: (amountAmd: number, sum: string) => (amountAmd === 0 ? 'рецепт + доставка' : `${sum} + рецепт + доставка`),
     optionGone: 'Что-то из выбранного в рецепте мы больше не предлагаем. Соберите рецепт заново.',
     afterSubmit: 'Оплата на сайте не нужна. Мы свяжемся с вами, подтвердим заказ и назовём цену; готовность — 2–4 дня.',
     sentTitle: 'Рецепт принят!',

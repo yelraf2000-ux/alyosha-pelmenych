@@ -493,10 +493,13 @@ export default function CheckoutPage() {
           </div>
 
           <dl className="totals">
-            <div>
-              <dt>{t.cart.subtotal}</dt>
-              <dd>{formatAmd(cart.subtotal)}</dd>
-            </div>
+            {/* A recipe alone has no goods to sum up; its own line above already says the price comes later. */}
+            {!(cart.recipe && cart.subtotal === 0) && (
+              <div>
+                <dt>{t.cart.subtotal}</dt>
+                <dd>{formatAmd(cart.subtotal)}</dd>
+              </div>
+            )}
             {promo && discount > 0 && (
               <div className="totals__discount">
                 <dt>
@@ -513,9 +516,11 @@ export default function CheckoutPage() {
               <dt>{t.cart.total}</dt>
               <dd>
                 {deliveryExtra || feePending
-                  ? t.cart.plusDelivery(cart.recipe ? t.custom.plusRecipe(formatAmd(total)) : formatAmd(total))
+                  ? cart.recipe
+                    ? t.custom.plusRecipeAndDelivery(total, formatAmd(total))
+                    : t.cart.plusDelivery(formatAmd(total))
                   : cart.recipe
-                    ? t.custom.plusRecipe(formatAmd(total))
+                    ? t.custom.plusRecipe(total, formatAmd(total))
                     : formatAmd(total)}
               </dd>
             </div>

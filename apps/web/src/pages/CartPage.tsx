@@ -137,7 +137,7 @@ export default function CartPage() {
           <dl className="totals">
             <div>
               <dt>{t.cart.subtotal}</dt>
-              <dd>{cart.recipe ? t.custom.plusRecipe(formatAmd(cart.subtotal)) : formatAmd(cart.subtotal)}</dd>
+              <dd>{cart.recipe ? t.custom.plusRecipe(cart.subtotal, formatAmd(cart.subtotal)) : formatAmd(cart.subtotal)}</dd>
             </div>
           </dl>
           {/* Below the threshold: how much is missing. At or above it: the good news, for as long as it holds. */}

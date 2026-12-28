@@ -134,7 +134,8 @@ function StickyCart() {
         <span key={cart.count} className="sticky-cart__label">
           {t.cart.sticky} · {cart.count}
         </span>
-        <span>{formatAmd(cart.subtotal)}</span>
+        {/* Short here: the bar has one line. */}
+        <span>{cart.recipe ? (cart.subtotal === 0 ? t.custom.priceLater : t.custom.plusRecipe(cart.subtotal, formatAmd(cart.subtotal))) : formatAmd(cart.subtotal)}</span>
       </Link>
     </div>
   );
