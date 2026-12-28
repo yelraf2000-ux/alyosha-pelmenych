@@ -1,7 +1,7 @@
 import { sql } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { formatOrderMessage } from '../src/notify';
-import { editOrder, getOrder, getToday, listRecipeOrders, setRecipePrice } from '../src/services/admin-orders';
+import { editOrder, getOrder, getToday, listRecipeOrders, setOrderNote, setRecipePrice } from '../src/services/admin-orders';
 import { addProduct, countRows, createTestContext, orderBody, postOrder, stockOf, type TestContext } from './helpers';
 
 let ctx: TestContext;
@@ -320,7 +320,11 @@ describe('«Свой рецепт» as an order', () => {
     // The owner's «Сколько нужно отдать» lists the recipe next to the goods.
     expect(await getToday(ctx.db)).toMatchObject({ totals: [{ qty: 2 }], recipes: [{ recipeName: 'Пельмени Рафа', weightGrams: 2500 }] });
     // …and the «Рецепты» page lists the order.
-    expect(await listRecipeOrders(ctx.db)).toMatchObject([{ publicNumber: 'A-0001', status: 'new', recipe: { recipeName: 'Пельмени Рафа', base: 'Куриное бедро', priceAmd: null } }]);
+    expect(await listRecipeOrders(ctx.db)).toMatchObject([{ publicNumber: 'A-0001', status: 'new', ownerNote: null, recipe: { recipeName: 'Пельмени Рафа', base: 'Куриное бедро', priceAmd: null } }]);
+    // The owner's note on the order shows on that card too.
+    const [{ id: orderId }] = (await ctx.db.execute(sql`select id from orders`)).rows as { id: number }[];
+    await setOrderNote(ctx.db, orderId!, 'позвонить после 18:00');
+    expect(await listRecipeOrders(ctx.db)).toMatchObject([{ ownerNote: 'позвонить после 18:00' }]);
   });
 
   it('refuses a recipe with something the shop does not offer, and an order with nothing in it', async () => {

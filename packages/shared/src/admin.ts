@@ -51,6 +51,8 @@ export interface AdminRecipeOrder {
   status: OrderStatus;
   customerName: string;
   createdAt: string;
+  /** The order's own note for the owner: the same one its page shows. */
+  ownerNote: string | null;
   recipe: OrderRecipe;
 }
 

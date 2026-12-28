@@ -193,6 +193,11 @@ function RecipeOrderCard({ item }: { item: AdminRecipeOrder }) {
       <p>
         <strong>{item.customerName}</strong>
       </p>
+      {/* The order's own note: written here or on the order's page, it is the same one. */}
+      <OwnerNote
+        note={item.ownerNote}
+        onSave={async (text) => (await adminApi.setOrderNote(item.orderId, text)).ownerNote}
+      />
       <div className="adm-actions">
         <Link to={`/admin/orders/${item.orderId}`} className="btn btn--primary">
           Открыть заказ

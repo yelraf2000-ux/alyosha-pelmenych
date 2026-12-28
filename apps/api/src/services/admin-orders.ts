@@ -433,6 +433,7 @@ export async function listRecipeOrders(db: Db): Promise<AdminRecipeOrder[]> {
     status: order.status,
     customerName: order.customerName,
     createdAt: order.createdAt.toISOString(),
+    ownerNote: order.ownerNote,
     recipe: {
       recipeName: recipe.recipeName,
       base: recipe.base,
