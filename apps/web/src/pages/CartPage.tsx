@@ -151,6 +151,9 @@ export default function CartPage() {
           <Link to="/checkout" className="btn btn--primary btn--block btn--lg">
             {t.cart.checkout}
           </Link>
+          <Link to="/catalog" className="btn btn--block">
+            {t.custom.keepShopping}
+          </Link>
         </aside>
       </div>
     </div>

@@ -107,7 +107,8 @@ export default function CustomPage() {
       spices: spices.filter((option) => offeredSpices.includes(option)),
       weightGrams: grams,
     });
-    navigate('/checkout');
+    // Into the cart like any goods: the buyer may want more from the catalog before checking out.
+    navigate('/cart');
   }
 
   const list = (options: string[]) => (options.length > 0 ? options.join(', ') : t.custom.none);
@@ -257,7 +258,7 @@ export default function CustomPage() {
             </p>
           )}
           <button type="submit" className="btn btn--primary btn--block btn--lg">
-            {t.custom.toCheckout}
+            {t.custom.toCart}
           </button>
           <p className="muted small">{t.custom.beforeCheckout}</p>
         </aside>
