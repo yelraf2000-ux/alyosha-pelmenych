@@ -1,4 +1,4 @@
-import { formatAmd, formatKg, fullAddress, recipeLabel, type AdminCustomOrder, type AdminOrder, type OrderStatus } from '@alyosha/shared';
+import { formatAmd, formatKg, fullAddress, hasUnpricedRecipe, recipeLabel, type AdminCustomOrder, type AdminOrder, type OrderStatus } from '@alyosha/shared';
 import type { Keyboard } from './services/buyer-bot';
 
 /** Messages to the shop owner (SPEC §6): every new order and every «Свой рецепт» request. */
@@ -33,6 +33,7 @@ function contactLines(contact: { name: string; phone: string; telegram: string |
  * written back into that message whenever its status changes, so it always ends with the status.
  */
 export function formatOrderMessage(order: AdminOrder): string {
+  const unpriced = hasUnpricedRecipe(order.recipes);
   const lines = [
     `🥟 <b>${order.status === 'new' ? 'Новый заказ' : 'Заказ'} ${escapeHtml(order.publicNumber)}</b>${order.isPreorder ? ' · ⏳ предзаказ' : ''}`,
     '',
@@ -41,26 +42,24 @@ export function formatOrderMessage(order: AdminOrder): string {
         `• ${escapeHtml(item.name)} × ${item.qty} — ${formatAmd(item.priceAmd * item.qty)}` +
         (item.preorderQty === 0 ? '' : item.preorderQty === item.qty ? ' ⏳ под заказ' : ` ⏳ под заказ: ${item.preorderQty}`),
     ),
-    ...(order.recipe
-      ? [
-          `• 👩‍🍳 ${escapeHtml(recipeLabel(order.recipe))} — ${order.recipe.priceAmd === null ? 'цена не названа' : formatAmd(order.recipe.priceAmd)}`,
-          `   Основа: ${escapeHtml(order.recipe.base)}`,
-          `   Добавки: ${order.recipe.modifiers.map(escapeHtml).join(', ') || '—'}`,
-          `   Специи: ${order.recipe.spices.map(escapeHtml).join(', ') || '—'}`,
-        ]
-      : []),
+    ...order.recipes.flatMap((recipe) => [
+      `• 👩‍🍳 ${escapeHtml(recipeLabel(recipe))} — ${recipe.priceAmd === null ? 'цена не названа' : formatAmd(recipe.priceAmd)}`,
+      `   Основа: ${escapeHtml(recipe.base)}`,
+      `   Добавки: ${recipe.modifiers.map(escapeHtml).join(', ') || '—'}`,
+      `   Специи: ${recipe.spices.map(escapeHtml).join(', ') || '—'}`,
+    ]),
     '',
-    `Товары: ${formatAmd(order.itemsTotalAmd)}${order.recipe && order.recipe.priceAmd === null ? ' + рецепт' : ''}`,
+    `Товары: ${formatAmd(order.itemsTotalAmd)}${unpriced ? ' + рецепт' : ''}`,
     ...(order.discountAmd > 0 ? [`Промокод ${escapeHtml(order.promoCode ?? '')}: −${formatAmd(order.discountAmd)}`] : []),
     order.deliveryMethod === 'pickup'
       ? 'Самовывоз'
       : order.deliveryExtra
         ? 'Курьер: доставка оплачивается отдельно'
         : `Курьер: ${order.deliveryFeeAmd === 0 ? 'бесплатно' : formatAmd(order.deliveryFeeAmd)}`,
-    `<b>Итого: ${formatAmd(order.totalAmd)}${order.recipe && order.recipe.priceAmd === null ? ' + рецепт' : ''}${order.deliveryExtra ? ' + доставка' : ''}</b>`,
+    `<b>Итого: ${formatAmd(order.totalAmd)}${unpriced ? ' + рецепт' : ''}${order.deliveryExtra ? ' + доставка' : ''}</b>`,
     '',
   ];
-  if (order.recipe && order.recipe.priceAmd === null) lines.push('Назовите цену рецепта в заказе на сайте: покупатель узнает её в боте.', '');
+  if (unpriced) lines.push('Назовите цену рецепта в заказе на сайте: покупатель узнает её в боте.', '');
   if (order.deliveryAddress) lines.push(`📍 ${escapeHtml(fullAddress(order.deliveryAddress, order.deliveryDetails))}`);
   lines.push(...contactLines({ name: order.customerName, phone: order.customerPhone, telegram: order.customerTelegram }));
   if (order.comment) lines.push(`💬 ${escapeHtml(order.comment)}`);

@@ -5,6 +5,7 @@ import {
   deliveryOfferSchema,
   deliveryNoteSchema,
   customPriceSchema,
+  recipeSchema,
   daysInRange,
   expenseSchema,
   isIsoDate,
@@ -42,7 +43,7 @@ import {
 } from './auth';
 import type { Db } from './db/client';
 import { PASSWORD_CHANGED_TEXT } from './services/admin-bot';
-import { deleteOrder, editOrder, getOrder, getOrderStats, getToday, listOrders, listRecipeOrders, setOrderNote, setRecipePrice } from './services/admin-orders';
+import { deleteOrder, editOrder, getOrder, getOrderStats, getToday, listOrders, listRecipeOrders, removeOrderRecipe, saveOrderRecipe, setOrderNote, setRecipePrice } from './services/admin-orders';
 import { finishPasswordReset } from './services/admin-password';
 import { categoryExists, createCategory, deleteCategory, listAdminCategories, renameCategory } from './services/categories';
 import { contactButton, orderChatId, recipePricedText, type BuyerBot } from './services/buyer-bot';
@@ -112,6 +113,11 @@ const PAGE_SIZE = 50;
 
 function idParam(request: FastifyRequest): number | null {
   const id = Number((request.params as { id?: string }).id);
+  return Number.isInteger(id) && id > 0 ? id : null;
+}
+
+function recipeIdParam(request: FastifyRequest): number | null {
+  const id = Number((request.params as { recipeId?: string }).recipeId);
   return Number.isInteger(id) && id > 0 ? id : null;
 }
 
@@ -503,13 +509,14 @@ export async function registerAdminRoutes(app: FastifyInstance, options: AdminRo
         return result;
       });
 
-      // The price of the recipe in an order: the sums follow, and the buyer who connected the bot is told.
-      admin.put('/orders/:id/recipe-price', async (request, reply) => {
+      // The price of one recipe in an order: the sums follow, and the buyer who connected the bot is told.
+      admin.put('/orders/:id/recipes/:recipeId/price', async (request, reply) => {
         const id = idParam(request);
-        if (!id) return fail(reply, 404, 'not_found');
+        const recipeId = recipeIdParam(request);
+        if (!id || !recipeId) return fail(reply, 404, 'not_found');
         const parsed = customPriceSchema.safeParse(request.body);
         if (!parsed.success) return fail(reply, 400, 'invalid');
-        const order = await setRecipePrice(db, id, parsed.data.priceAmd);
+        const order = await setRecipePrice(db, id, recipeId, parsed.data.priceAmd);
         if (!order) return fail(reply, 404, 'not_found');
         if (bots.shop && parsed.data.priceAmd !== null) {
           const chatId = await orderChatId(db, id);
@@ -609,6 +616,37 @@ export async function registerAdminRoutes(app: FastifyInstance, options: AdminRo
       // ----- «Свой рецепт» requests -----
 
       admin.get('/custom-orders', async () => listCustomOrders(db));
+
+      // The owner writes a recipe in an order himself: one more, or over one the buyer sent.
+      admin.post('/orders/:id/recipes', async (request, reply) => {
+        const id = idParam(request);
+        if (!id) return fail(reply, 404, 'not_found');
+        const parsed = recipeSchema.safeParse(request.body);
+        if (!parsed.success) return fail(reply, 400, 'invalid');
+        const result = await saveOrderRecipe(db, id, null, parsed.data);
+        if (!result.ok) return fail(reply, result.error === 'not_found' ? 404 : 409, result.error);
+        return result.order;
+      });
+
+      admin.put('/orders/:id/recipes/:recipeId', async (request, reply) => {
+        const id = idParam(request);
+        const recipeId = recipeIdParam(request);
+        if (!id || !recipeId) return fail(reply, 404, 'not_found');
+        const parsed = recipeSchema.safeParse(request.body);
+        if (!parsed.success) return fail(reply, 400, 'invalid');
+        const result = await saveOrderRecipe(db, id, recipeId, parsed.data);
+        if (!result.ok) return fail(reply, result.error === 'not_found' ? 404 : 409, result.error);
+        return result.order;
+      });
+
+      admin.delete('/orders/:id/recipes/:recipeId', async (request, reply) => {
+        const id = idParam(request);
+        const recipeId = recipeIdParam(request);
+        if (!id || !recipeId) return fail(reply, 404, 'not_found');
+        const result = await removeOrderRecipe(db, id, recipeId);
+        if (!result.ok) return fail(reply, result.error === 'not_found' ? 404 : 409, result.error);
+        return result.order;
+      });
 
       // Recipes ordered through the cart live in orders; this is the same page's list of them.
       admin.get('/recipe-orders', async () => listRecipeOrders(db));

@@ -1,11 +1,13 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { orderableQty } from '@alyosha/shared';
+import { MAX_RECIPES_PER_ORDER, orderableQty } from '@alyosha/shared';
 import { t } from '../i18n';
 import type { Product, RecipeInput } from '../types';
 import { useShop } from './ShopContext';
 
 const CART_KEY = 'ap_cart_v1';
-const RECIPE_KEY = 'ap_cart_recipe_v1';
+/** One recipe, as the cart kept it before it could hold several. Read once, then left behind. */
+const OLD_RECIPE_KEY = 'ap_cart_recipe_v1';
+const RECIPES_KEY = 'ap_cart_recipes_v2';
 
 interface StoredLine {
   productId: number;
@@ -22,9 +24,13 @@ interface CartState {
   lines: CartLine[];
   count: number;
   subtotal: number;
-  /** «Свой рецепт» waiting to be ordered: one at a time, with the goods or alone. It has no price yet. */
-  recipe: RecipeInput | null;
-  setRecipe: (recipe: RecipeInput | null) => void;
+  /** «Свой рецепт» waiting to be ordered, with the goods or alone: a few at most. None has a price yet. */
+  recipes: RecipeInput[];
+  /** No room for one more recipe in this order. */
+  recipesFull: boolean;
+  /** Puts a recipe in the cart: over the one at `index`, or as one more. */
+  saveRecipe: (recipe: RecipeInput, index?: number | null) => void;
+  removeRecipe: (index: number) => void;
   /** Nothing to order: no goods and no recipe. */
   isEmpty: boolean;
   notice: string | null;
@@ -58,19 +64,27 @@ function loadCart(): StoredLine[] {
   }
 }
 
-function loadRecipe(): RecipeInput | null {
+function isRecipe(value: unknown): value is RecipeInput {
+  const recipe = value as RecipeInput | null;
+  return (
+    typeof recipe === 'object' &&
+    recipe !== null &&
+    typeof recipe.recipeName === 'string' &&
+    typeof recipe.base === 'string' &&
+    Array.isArray(recipe.modifiers) &&
+    Array.isArray(recipe.spices) &&
+    Number.isInteger(recipe.weightGrams)
+  );
+}
+
+function loadRecipes(): RecipeInput[] {
   try {
-    const parsed = JSON.parse(localStorage.getItem(RECIPE_KEY) ?? 'null') as RecipeInput | null;
-    const ok =
-      parsed !== null &&
-      typeof parsed.recipeName === 'string' &&
-      typeof parsed.base === 'string' &&
-      Array.isArray(parsed.modifiers) &&
-      Array.isArray(parsed.spices) &&
-      Number.isInteger(parsed.weightGrams);
-    return ok ? parsed : null;
+    const stored: unknown = JSON.parse(localStorage.getItem(RECIPES_KEY) ?? 'null');
+    if (Array.isArray(stored)) return stored.filter(isRecipe).slice(0, MAX_RECIPES_PER_ORDER);
+    const old: unknown = JSON.parse(localStorage.getItem(OLD_RECIPE_KEY) ?? 'null');
+    return isRecipe(old) ? [old] : [];
   } catch {
-    return null;
+    return [];
   }
 }
 
@@ -85,7 +99,7 @@ function saveCart(items: StoredLine[]): void {
 export function CartProvider({ children }: { children: ReactNode }) {
   const { products, loading, settings } = useShop();
   const [items, setItems] = useState<StoredLine[]>(loadCart);
-  const [recipe, setRecipe] = useState<RecipeInput | null>(loadRecipe);
+  const [recipes, setRecipes] = useState<RecipeInput[]>(loadRecipes);
   const [notice, setNotice] = useState<string | null>(null);
 
   const byId = useMemo(() => new Map(products.map((p) => [p.id, p])), [products]);
@@ -96,12 +110,23 @@ export function CartProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     try {
-      if (recipe) localStorage.setItem(RECIPE_KEY, JSON.stringify(recipe));
-      else localStorage.removeItem(RECIPE_KEY);
+      localStorage.setItem(RECIPES_KEY, JSON.stringify(recipes));
+      localStorage.removeItem(OLD_RECIPE_KEY);
     } catch {
-      // storage unavailable: the recipe lives until the tab is closed
+      // storage unavailable: the recipes live until the tab is closed
     }
-  }, [recipe]);
+  }, [recipes]);
+
+  const saveRecipe = useCallback((recipe: RecipeInput, index?: number | null) => {
+    setRecipes((prev) => {
+      if (index !== null && index !== undefined && index >= 0 && index < prev.length) return prev.map((item, i) => (i === index ? recipe : item));
+      return prev.length >= MAX_RECIPES_PER_ORDER ? prev : [...prev, recipe];
+    });
+  }, []);
+
+  const removeRecipe = useCallback((index: number) => {
+    setRecipes((prev) => prev.filter((_, i) => i !== index));
+  }, []);
 
   // Stock may have dropped since the cart was filled (another buyer, another tab).
   useEffect(() => {
@@ -152,7 +177,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
 
   const clear = useCallback(() => {
     setItems([]);
-    setRecipe(null);
+    setRecipes([]);
     setNotice(null);
   }, []);
 
@@ -165,11 +190,13 @@ export function CartProvider({ children }: { children: ReactNode }) {
     });
     return {
       lines,
-      count: lines.reduce((sum, line) => sum + line.qty, 0) + (recipe ? 1 : 0),
+      count: lines.reduce((sum, line) => sum + line.qty, 0) + recipes.length,
       subtotal: lines.reduce((sum, line) => sum + line.lineTotal, 0),
-      recipe,
-      setRecipe,
-      isEmpty: lines.length === 0 && !recipe,
+      recipes,
+      recipesFull: recipes.length >= MAX_RECIPES_PER_ORDER,
+      saveRecipe,
+      removeRecipe,
+      isEmpty: lines.length === 0 && recipes.length === 0,
       notice,
       qtyOf: (productId) => items.find((line) => line.productId === productId)?.qty ?? 0,
       add,
@@ -178,7 +205,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
       clear,
       dismissNotice,
     };
-  }, [items, byId, recipe, notice, add, setQty, remove, clear, dismissNotice]);
+  }, [items, byId, recipes, saveRecipe, removeRecipe, notice, add, setQty, remove, clear, dismissNotice]);
 
   return <CartContext.Provider value={value}>{children}</CartContext.Provider>;
 }

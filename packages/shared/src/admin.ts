@@ -70,8 +70,8 @@ export interface AdminOrder extends AdminOrderSummary {
   deliveryExtra: boolean;
   /** `preorderQty`: how many of `qty` were not in stock and are made to order. */
   items: { productId: number; name: string; priceAmd: number; qty: number; preorderQty: number }[];
-  /** The buyer's own recipe; its price is part of `itemsTotalAmd` once the owner has named it. */
-  recipe: OrderRecipe | null;
+  /** The buyer's own recipes; a price is part of `itemsTotalAmd` once the owner has named it. */
+  recipes: OrderRecipe[];
   /** The buyer pressed Start in the shop's bot: status changes reach them in Telegram. */
   telegramLinked: boolean;
   /** Metres by road from the shop, when delivery was priced by distance; null otherwise. */
@@ -131,7 +131,7 @@ export interface TodayView {
   /** Total quantity per product across orders that are new or confirmed; a packed order is no longer counted. */
   totals: { productId: number; name: string; qty: number }[];
   /** «Свой рецепт» in those same orders: made to order, so each is listed by itself. */
-  recipes: { orderId: number; recipeName: string; weightGrams: number }[];
+  recipes: { id: number; orderId: number; recipeName: string; weightGrams: number }[];
 }
 
 /** The shop's clock: an order belongs to the day it was placed on in Yerevan. */

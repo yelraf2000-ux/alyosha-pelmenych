@@ -1,7 +1,7 @@
 import { sql } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { formatOrderMessage } from '../src/notify';
-import { editOrder, getOrder, getToday, listRecipeOrders, setOrderNote, setRecipePrice } from '../src/services/admin-orders';
+import { editOrder, getOrder, getToday, listRecipeOrders, removeOrderRecipe, saveOrderRecipe, setOrderNote, setRecipePrice } from '../src/services/admin-orders';
 import { addProduct, countRows, createTestContext, orderBody, postOrder, stockOf, type TestContext } from './helpers';
 
 let ctx: TestContext;
@@ -139,7 +139,7 @@ describe('order contents', () => {
     expect(response.json().order).toEqual({
       publicNumber: 'A-0001',
       items: [{ productId: id, name: 'Пельмени домашние', priceAmd: 2400, qty: 3, preorderQty: 0 }],
-      recipe: null,
+      recipes: [],
       itemsTotalAmd: 7200,
       discountAmd: 0,
       promoCode: null,
@@ -292,7 +292,7 @@ describe('«Свой рецепт» as an order', () => {
     const { order } = response.json();
     expect(order).toMatchObject({
       items: [],
-      recipe: { ...recipe, priceAmd: null },
+      recipes: [{ ...recipe, priceAmd: null }],
       itemsTotalAmd: 0,
       deliveryFeeAmd: 1000,
       totalAmd: 1000,
@@ -305,7 +305,7 @@ describe('«Свой рецепт» as an order', () => {
 
     const [{ id }] = (await ctx.db.execute(sql`select id from orders`)).rows as { id: number }[];
     const placed = (await getOrder(ctx.db, id!))!;
-    expect(placed).toMatchObject({ recipeName: 'Пельмени Рафа', itemsCount: 0, recipe: { base: 'Куриное бедро', priceAmd: null } });
+    expect(placed).toMatchObject({ recipeName: 'Пельмени Рафа', itemsCount: 0, recipes: [{ base: 'Куриное бедро', priceAmd: null }] });
     const message = formatOrderMessage(placed);
     expect(message).toContain('Свой рецепт «Пельмени Рафа», 2,5 кг — цена не названа');
     expect(message).toMatch(/Итого: 1\s000\s֏ \+ рецепт/);
@@ -315,7 +315,7 @@ describe('«Свой рецепт» as an order', () => {
     const id = await addProduct(ctx.db, { stockQty: 5, priceAmd: 2000 });
     const response = await postOrder(ctx.app, orderBody([{ productId: id, qty: 2 }], { recipe }));
     expect(response.statusCode).toBe(201);
-    expect(response.json().order).toMatchObject({ itemsTotalAmd: 4000, totalAmd: 4000, recipe: { recipeName: 'Пельмени Рафа' } });
+    expect(response.json().order).toMatchObject({ itemsTotalAmd: 4000, totalAmd: 4000, recipes: [{ recipeName: 'Пельмени Рафа' }] });
     expect(await stockOf(ctx.db, id)).toBe(3);
     // The owner's «Сколько нужно отдать» lists the recipe next to the goods.
     expect(await getToday(ctx.db)).toMatchObject({ totals: [{ qty: 2 }], recipes: [{ recipeName: 'Пельмени Рафа', weightGrams: 2500 }] });
@@ -340,10 +340,11 @@ describe('«Свой рецепт» as an order', () => {
     await postOrder(ctx.app, orderBody([{ productId: product, qty: 1 }], { ...courier, recipe }));
     const [{ id }] = (await ctx.db.execute(sql`select id from orders`)).rows as { id: number }[];
 
-    const priced = (await setRecipePrice(ctx.db, id!, 5000))!;
-    expect(priced).toMatchObject({ itemsTotalAmd: 7000, deliveryFeeAmd: 1000, totalAmd: 8000, recipe: { priceAmd: 5000 } });
+    const recipeId = (await getOrder(ctx.db, id!))!.recipes[0]!.id;
+    const priced = (await setRecipePrice(ctx.db, id!, recipeId, 5000))!;
+    expect(priced).toMatchObject({ itemsTotalAmd: 7000, deliveryFeeAmd: 1000, totalAmd: 8000, recipes: [{ priceAmd: 5000 }] });
 
-    const large = (await setRecipePrice(ctx.db, id!, 9000))!;
+    const large = (await setRecipePrice(ctx.db, id!, recipeId, 9000))!;
     expect(large).toMatchObject({ itemsTotalAmd: 11000, deliveryFeeAmd: 0, totalAmd: 11000 });
 
     // The goods may all go: the recipe stays an order by itself, and its price stays in the sums.
@@ -360,8 +361,8 @@ describe('«Свой рецепт» as an order', () => {
     expect(edited).toMatchObject({ ok: true, order: { items: [], itemsTotalAmd: 9000, totalAmd: 9000 } });
     expect(await stockOf(ctx.db, product)).toBe(5);
 
-    const cleared = (await setRecipePrice(ctx.db, id!, null))!;
-    expect(cleared).toMatchObject({ itemsTotalAmd: 0, totalAmd: 0, recipe: { priceAmd: null } });
+    const cleared = (await setRecipePrice(ctx.db, id!, recipeId, null))!;
+    expect(cleared).toMatchObject({ itemsTotalAmd: 0, totalAmd: 0, recipes: [{ priceAmd: null }] });
   });
 
   it('keeps an order without a recipe from losing all its goods, and has no price to set on it', async () => {
@@ -379,6 +380,52 @@ describe('«Свой рецепт» as an order', () => {
       items: [],
     });
     expect(edited).toEqual({ ok: false, error: 'empty' });
-    expect(await setRecipePrice(ctx.db, id!, 1000)).toBeNull();
+    expect(await setRecipePrice(ctx.db, id!, 1, 1000)).toBeNull();
+  });
+
+  it('takes several recipes in one order; each has its own price, and the owner can change, add and remove them', async () => {
+    const second = { recipeName: 'Детские', base: 'Говядина', modifiers: [], spices: [], weightGrams: 2000 };
+    const response = await postOrder(ctx.app, orderBody([], { recipes: [recipe, second] }));
+    expect(response.statusCode).toBe(201);
+    expect(response.json().order.recipes).toMatchObject([{ recipeName: 'Пельмени Рафа' }, { recipeName: 'Детские' }]);
+    const [{ id }] = (await ctx.db.execute(sql`select id from orders`)).rows as { id: number }[];
+    const placed = (await getOrder(ctx.db, id!))!;
+    expect(placed.recipeName).toBe('Пельмени Рафа, Детские');
+    const [first, other] = placed.recipes;
+    const message = formatOrderMessage(placed);
+    expect(message).toContain('Свой рецепт «Пельмени Рафа», 2,5 кг — цена не названа');
+    expect(message).toContain('Свой рецепт «Детские», 2 кг — цена не названа');
+    expect(await getToday(ctx.db)).toMatchObject({ recipes: [{ recipeName: 'Пельмени Рафа' }, { recipeName: 'Детские' }] });
+
+    // One priced, one not: the sum has the first, and the total still says a recipe is to come.
+    const priced = (await setRecipePrice(ctx.db, id!, first!.id, 5000))!;
+    expect(priced).toMatchObject({ itemsTotalAmd: 5000, totalAmd: 5000, recipes: [{ priceAmd: 5000 }, { priceAmd: null }] });
+    expect(formatOrderMessage(priced)).toMatch(/Итого: 5\s000\s֏ \+ рецепт/);
+    const both = (await setRecipePrice(ctx.db, id!, other!.id, 3000))!;
+    expect(both).toMatchObject({ itemsTotalAmd: 8000, totalAmd: 8000 });
+    expect(formatOrderMessage(both)).not.toContain('+ рецепт');
+
+    // The owner rewrites one: it keeps its price. What the site offers does not bind him.
+    const changed = await saveOrderRecipe(ctx.db, id!, other!.id, { ...second, recipeName: 'Детские без соли', base: 'Индейка', weightGrams: 3000 });
+    expect(changed).toMatchObject({ ok: true, order: { itemsTotalAmd: 8000, recipes: [{}, { recipeName: 'Детские без соли', base: 'Индейка', weightGrams: 3000, priceAmd: 3000 }] } });
+
+    // One more, without a price yet.
+    const added = await saveOrderRecipe(ctx.db, id!, null, { ...second, recipeName: 'Третий' });
+    expect(added).toMatchObject({ ok: true, order: { recipes: [{}, {}, { recipeName: 'Третий', priceAmd: null }] } });
+    expect(await saveOrderRecipe(ctx.db, id!, 999999, second)).toEqual({ ok: false, error: 'not_found' });
+
+    // Removing takes its price out of the sums; the last thing in an order cannot go.
+    const third = (added as { ok: true; order: { recipes: { id: number }[] } }).order.recipes[2]!.id;
+    await removeOrderRecipe(ctx.db, id!, third);
+    const fewer = await removeOrderRecipe(ctx.db, id!, first!.id);
+    expect(fewer).toMatchObject({ ok: true, order: { itemsTotalAmd: 3000, totalAmd: 3000, recipes: [{ recipeName: 'Детские без соли' }] } });
+    expect(await removeOrderRecipe(ctx.db, id!, other!.id)).toEqual({ ok: false, error: 'empty' });
+    expect(await countRows(ctx.db, 'order_recipes')).toBe(1);
+  });
+
+  it('refuses more recipes than an order may carry', async () => {
+    const many = Array.from({ length: 6 }, (_, i) => ({ ...recipe, recipeName: `Рецепт ${i + 1}` }));
+    expect((await postOrder(ctx.app, orderBody([], { recipes: many }))).statusCode).toBe(400);
+    expect(await countRows(ctx.db, 'orders')).toBe(0);
   });
 });

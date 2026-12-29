@@ -21,6 +21,7 @@ export default function CheckoutPage() {
   useTitle(t.checkout.title);
   const { settings, refresh } = useShop();
   const cart = useCart();
+  const hasRecipe = cart.recipes.length > 0;
   const navigate = useNavigate();
 
   const [name, setName] = useState('');
@@ -198,7 +199,7 @@ export default function CheckoutPage() {
         deliveryPoint: priced ? point : null,
         website,
         items: cartItems(),
-        recipe: cart.recipe,
+        recipes: cart.recipes,
         promoCode: cart.lines.length > 0 ? (promo?.code ?? null) : null,
       });
 
@@ -421,14 +422,14 @@ export default function CheckoutPage() {
                 <span>{formatAmd(lineTotal)}</span>
               </li>
             ))}
-            {cart.recipe && (
-              <li>
-                <span>{t.custom.cartLine(cart.recipe.recipeName, formatKg(cart.recipe.weightGrams))}</span>
+            {cart.recipes.map((recipe, index) => (
+              <li key={`recipe-${index}`}>
+                <span>{t.custom.cartLine(recipe.recipeName, formatKg(recipe.weightGrams))}</span>
                 <span>{t.custom.priceLater}</span>
               </li>
-            )}
+            ))}
           </ul>
-          {cart.recipe && <p className="muted small">{t.custom.priceLaterNote}</p>}
+          {hasRecipe && <p className="muted small">{t.custom.priceLaterNote}</p>}
           {settings.preorderEnabled && cart.lines.some((line) => line.qty > line.product.stockQty) && (
             <p className="buy__preorder">{t.checkout.preorderNote(settings.preorderNote)}</p>
           )}
@@ -494,7 +495,7 @@ export default function CheckoutPage() {
 
           <dl className="totals">
             {/* A recipe alone has no goods to sum up; its own line above already says the price comes later. */}
-            {!(cart.recipe && cart.subtotal === 0) && (
+            {!(hasRecipe && cart.subtotal === 0) && (
               <div>
                 <dt>{t.cart.subtotal}</dt>
                 <dd>{formatAmd(cart.subtotal)}</dd>
@@ -516,10 +517,10 @@ export default function CheckoutPage() {
               <dt>{t.cart.total}</dt>
               <dd>
                 {deliveryExtra || feePending
-                  ? cart.recipe
+                  ? hasRecipe
                     ? t.custom.plusRecipeAndDelivery(total, formatAmd(total))
                     : t.cart.plusDelivery(formatAmd(total))
-                  : cart.recipe
+                  : hasRecipe
                     ? t.custom.plusRecipe(total, formatAmd(total))
                     : formatAmd(total)}
               </dd>

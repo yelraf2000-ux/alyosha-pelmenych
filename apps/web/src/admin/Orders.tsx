@@ -1,10 +1,11 @@
-import { formatAmd, formatDistance, formatKg, ORDER_STATUSES, yandexRouteUrl, yandexRouteWidgetUrl, type AdminOrder, type AdminOrderSummary, type OrderStatus, type StockShortage } from '@alyosha/shared';
+import { formatAmd, formatDistance, formatKg, hasUnpricedRecipe, ORDER_STATUSES, yandexRouteUrl, yandexRouteWidgetUrl, type AdminOrderSummary, type OrderStatus, type StockShortage } from '@alyosha/shared';
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { YandexMap } from '../components/YandexMap';
 import { adminApi, ApiError } from './api';
 import { OrderDelivery } from './Delivery';
 import { OrderEditor } from './OrderEditor';
+import { OrderRecipes } from './OrderRecipes';
 import { ContactLinks, errorText, formatDateTime, LoadState, OwnerNote, PageHead, StatusBadge, useLoad } from './shared';
 
 const FILTERS: { value: OrderStatus | ''; label: string }[] = [
@@ -318,35 +319,22 @@ export function OrderPage() {
                 <td className="adm-num">{formatAmd(item.priceAmd * item.qty)}</td>
               </tr>
             ))}
-            {order.recipe && (
-              <tr>
+            {/* What is in each recipe, its price and the buttons are in «Свои рецепты» below. */}
+            {order.recipes.map((recipe) => (
+              <tr key={`recipe-${recipe.id}`}>
                 <td>
-                  Свой рецепт «{order.recipe.recipeName}»<span className="adm-muted"> · {formatKg(order.recipe.weightGrams)}</span>
-                  <dl className="adm-recipe__parts">
-                    <div>
-                      <dt>Основа</dt>
-                      <dd>{order.recipe.base}</dd>
-                    </div>
-                    <div>
-                      <dt>Начинка</dt>
-                      <dd>{order.recipe.modifiers.join(', ') || '—'}</dd>
-                    </div>
-                    <div>
-                      <dt>Специи</dt>
-                      <dd>{order.recipe.spices.join(', ') || '—'}</dd>
-                    </div>
-                  </dl>
+                  Свой рецепт «{recipe.recipeName}»<span className="adm-muted"> · {formatKg(recipe.weightGrams)}</span>
                 </td>
-                <td className="adm-num">{order.recipe.priceAmd === null ? 'цена не названа' : formatAmd(order.recipe.priceAmd)}</td>
+                <td className="adm-num">{recipe.priceAmd === null ? 'цена не названа' : formatAmd(recipe.priceAmd)}</td>
               </tr>
-            )}
+            ))}
           </tbody>
           <tfoot>
             <tr>
               <td>Товары</td>
               <td className="adm-num">
                 {formatAmd(order.itemsTotalAmd)}
-                {order.recipe && order.recipe.priceAmd === null && ' + рецепт'}
+                {hasUnpricedRecipe(order.recipes) && ' + рецепт'}
               </td>
             </tr>
             {order.discountAmd > 0 && (
@@ -369,14 +357,15 @@ export function OrderPage() {
               <td>Итого</td>
               <td className="adm-num">
                 {formatAmd(order.totalAmd)}
-                {order.recipe && order.recipe.priceAmd === null && ' + рецепт'}
+                {hasUnpricedRecipe(order.recipes) && ' + рецепт'}
                 {order.deliveryExtra && ' + доставка'}
               </td>
             </tr>
           </tfoot>
         </table>
-        {order.recipe && <RecipePrice key={order.recipe.priceAmd ?? 'none'} order={order} onSaved={setData} />}
       </section>
+
+      <OrderRecipes order={order} onSaved={setData} />
       </>
       )}
 
@@ -398,64 +387,5 @@ export function OrderPage() {
         )}
       </section>
     </>
-  );
-}
-
-/** The owner names what the buyer's own recipe costs; the order's sums and the buyer's bot follow. */
-function RecipePrice({ order, onSaved }: { order: AdminOrder; onSaved: (order: AdminOrder) => void }) {
-  const saved = order.recipe?.priceAmd ?? null;
-  const [price, setPrice] = useState(saved === null ? '' : String(saved));
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const next = price === '' ? null : Number(price);
-  const changed = next !== saved;
-
-  async function save() {
-    setBusy(true);
-    setError(null);
-    try {
-      onSaved(await adminApi.setRecipePrice(order.id, next));
-    } catch (reason) {
-      setError(errorText(reason));
-      setBusy(false);
-    }
-  }
-
-  return (
-    <form
-      className="adm-recipe__price"
-      onSubmit={(event) => {
-        event.preventDefault();
-        if (changed && !busy) void save();
-      }}
-    >
-      <label className="field__label" htmlFor="order-recipe-price">
-        Цена рецепта, ֏
-      </label>
-      <input
-        id="order-recipe-price"
-        className="field__input"
-        inputMode="numeric"
-        value={price}
-        placeholder="Не названа"
-        onChange={(event) => setPrice(event.target.value.replace(/[^\d]/g, '').slice(0, 8))}
-      />
-      {changed && (
-        <button type="submit" className="btn btn--primary" disabled={busy}>
-          Сохранить
-        </button>
-      )}
-      <span className="adm-muted">
-        {saved === null
-          ? 'Пока цены нет, рецепт не входит в сумму заказа. После сохранения итог пересчитается'
-          : 'Входит в сумму заказа'}
-        {order.telegramLinked ? ', а покупателю придёт сообщение в боте.' : '. Бота покупатель не подключил: цену сообщите ему сами.'}
-      </span>
-      {error && (
-        <p className="alert alert--error" role="alert">
-          {error}
-        </p>
-      )}
-    </form>
   );
 }

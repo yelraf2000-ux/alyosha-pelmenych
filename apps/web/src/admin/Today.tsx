@@ -69,7 +69,7 @@ export function TodayPage() {
                     </tr>
                   ))}
                   {data.recipes.map((row) => (
-                    <tr key={`r${row.orderId}`}>
+                    <tr key={`r${row.id}`}>
                       <td>
                         <Link to={`/admin/orders/${row.orderId}`}>Свой рецепт «{row.recipeName}»</Link>
                       </td>

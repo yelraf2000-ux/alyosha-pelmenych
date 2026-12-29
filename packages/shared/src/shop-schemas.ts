@@ -8,6 +8,7 @@ import {
   CUSTOM_NAME_MAX,
   CUSTOM_STEP_GRAMS,
   DELIVERY_METHODS,
+  MAX_RECIPES_PER_ORDER,
   normalizePhone,
   normalizeTelegram,
 } from './shop';
@@ -68,11 +69,13 @@ export const orderInputSchema = z
       )
       .max(50),
     /** «Свой рецепт» ordered with the goods, or alone. */
+    recipes: z.array(z.lazy(() => recipeSchema)).max(MAX_RECIPES_PER_ORDER).nullish(),
+    /** One recipe, from a page loaded before several were allowed. */
     recipe: z.lazy(() => recipeSchema).nullish(),
     promoCode: z.string().trim().max(40).nullish(),
   })
   .superRefine((order, ctx) => {
-    if (order.items.length === 0 && !order.recipe) {
+    if (order.items.length === 0 && !order.recipe && !order.recipes?.length) {
       ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['items'], message: 'nothing ordered' });
     }
     if (order.deliveryMethod === 'courier' && !order.deliveryAddress) {

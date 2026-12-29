@@ -1,6 +1,7 @@
 import {
   calcDeliveryFee,
   isDeliveryExtra,
+  MAX_RECIPES_PER_ORDER,
   ORDER_STATUSES,
   promoDiscount,
   SHOP_TIME_ZONE,
@@ -9,6 +10,8 @@ import {
   type AdminRecipeOrder,
   type ChangeOrderStatusResult,
   type OrderCountAndSum,
+  type OrderRecipe,
+  type RecipeInput,
   type OrderStats,
   type OrderStatus,
   type StockShortage,
@@ -31,7 +34,26 @@ const itemsCount = sql<number>`(
   select coalesce(sum(oi.qty), 0)::int from order_items oi where oi.order_id = orders.id
 )`;
 
-const recipeNameOf = sql<string | null>`(select r.recipe_name from order_recipes r where r.order_id = orders.id)`;
+// Several recipes in one order read as one line: «Острые, Детские».
+const recipeNameOf = sql<string | null>`(select string_agg(r.recipe_name, ', ' order by r.id) from order_recipes r where r.order_id = orders.id)`;
+
+type RecipeRow = typeof orderRecipes.$inferSelect;
+
+function toRecipe(row: RecipeRow): OrderRecipe {
+  return {
+    id: row.id,
+    recipeName: row.recipeName,
+    base: row.base,
+    modifiers: row.modifiers,
+    spices: row.spices,
+    weightGrams: row.weightGrams,
+    priceAmd: row.priceAmd,
+  };
+}
+
+function recipesOf(db: Db | Tx, orderId: number): Promise<RecipeRow[]> {
+  return db.select().from(orderRecipes).where(eq(orderRecipes.orderId, orderId)).orderBy(asc(orderRecipes.id));
+}
 
 function toSummary(row: OrderRow, items: number, recipeName: string | null): AdminOrderSummary {
   return {
@@ -68,23 +90,14 @@ export async function getOrder(db: Db | Tx, id: number): Promise<AdminOrder | nu
   const [row] = await db.select().from(orders).where(eq(orders.id, id));
   if (!row) return null;
   const items = await db.select().from(orderItems).where(eq(orderItems.orderId, id)).orderBy(asc(orderItems.id));
-  const [recipe] = await db.select().from(orderRecipes).where(eq(orderRecipes.orderId, id));
+  const recipes = await recipesOf(db, id);
   return {
     ...toSummary(
       row,
       items.reduce((sum, item) => sum + item.qty, 0),
-      recipe?.recipeName ?? null,
+      recipes.length ? recipes.map((recipe) => recipe.recipeName).join(', ') : null,
     ),
-    recipe: recipe
-      ? {
-          recipeName: recipe.recipeName,
-          base: recipe.base,
-          modifiers: recipe.modifiers,
-          spices: recipe.spices,
-          weightGrams: recipe.weightGrams,
-          priceAmd: recipe.priceAmd,
-        }
-      : null,
+    recipes: recipes.map(toRecipe),
     customerTelegram: row.customerTelegram,
     comment: row.comment,
     deliveryAddress: row.deliveryAddress,
@@ -230,8 +243,8 @@ export async function editOrder(db: Db, id: number, input: ValidOrderEdit): Prom
     const [order] = await tx.select().from(orders).where(eq(orders.id, id)).for('update');
     if (!order) return { ok: false, error: 'not_found' };
     const items = await tx.select().from(orderItems).where(eq(orderItems.orderId, id)).orderBy(asc(orderItems.id));
-    const [recipe] = await tx.select().from(orderRecipes).where(eq(orderRecipes.orderId, id));
-    if (input.items.length === 0 && !recipe) return { ok: false, error: 'empty' };
+    const recipes = await recipesOf(tx, id);
+    if (input.items.length === 0 && recipes.length === 0) return { ok: false, error: 'empty' };
 
     const wanted = new Map(input.items.map((item) => [item.productId, item.qty]));
     const sameGoods = items.length === wanted.size && items.every((item) => wanted.get(item.productId) === item.qty);
@@ -299,8 +312,8 @@ export async function editOrder(db: Db, id: number, input: ValidOrderEdit): Prom
       lines = next;
     }
 
-    // The recipe's price, once the owner has named it, counts with the goods.
-    const itemsTotalAmd = lines.reduce((sum, line) => sum + line.priceAmd * line.qty, 0) + (recipe?.priceAmd ?? 0);
+    // A recipe's price, once the owner has named it, counts with the goods.
+    const itemsTotalAmd = lines.reduce((sum, line) => sum + line.priceAmd * line.qty, 0) + recipes.reduce((sum, recipe) => sum + (recipe.priceAmd ?? 0), 0);
 
     let discountAmd = order.discountAmd;
     if (!sameGoods && order.promoCodeId !== null) {
@@ -355,19 +368,16 @@ export async function editOrder(db: Db, id: number, input: ValidOrderEdit): Prom
 }
 
 /**
- * The owner names the price of an order's recipe (null takes it away again). The price counts
- * with the goods from then on, so the sums follow: the order's total, and delivery, which may
- * have become free. null when the order does not exist or carries no recipe.
+ * The order's sums after its recipes changed: the priced ones count with the goods, so the total
+ * follows, and delivery, which may have become free (or stopped being).
  */
-export async function setRecipePrice(db: Db, id: number, priceAmd: number | null): Promise<AdminOrder | null> {
-  return db.transaction(async (tx) => {
-    const [order] = await tx.select().from(orders).where(eq(orders.id, id)).for('update');
-    if (!order) return null;
-    const updated = await tx.update(orderRecipes).set({ priceAmd }).where(eq(orderRecipes.orderId, id)).returning({ id: orderRecipes.orderId });
-    if (updated.length === 0) return null;
-
+async function recountWithRecipes(tx: Tx, order: OrderRow): Promise<void> {
+  const id = order.id;
+  {
     const items = await tx.select().from(orderItems).where(eq(orderItems.orderId, id));
-    const itemsTotalAmd = items.reduce((sum, item) => sum + item.priceAmdSnapshot * item.qty, 0) + (priceAmd ?? 0);
+    const recipes = await recipesOf(tx, id);
+    const itemsTotalAmd =
+      items.reduce((sum, item) => sum + item.priceAmdSnapshot * item.qty, 0) + recipes.reduce((sum, recipe) => sum + (recipe.priceAmd ?? 0), 0);
     const discountAmd = Math.min(order.discountAmd, itemsTotalAmd);
     const settings = await getSettings(tx);
     // As when the goods change: a delivery priced by distance keeps its band.
@@ -382,7 +392,76 @@ export async function setRecipePrice(db: Db, id: number, priceAmd: number | null
       .update(orders)
       .set({ itemsTotalAmd, discountAmd, deliveryFeeAmd, deliveryExtra, totalAmd: itemsTotalAmd - discountAmd + deliveryFeeAmd, updatedAt: new Date() })
       .where(eq(orders.id, id));
+  }
+}
+
+/**
+ * The owner names the price of one recipe in an order (null takes it away again).
+ * null when the order does not exist or has no such recipe.
+ */
+export async function setRecipePrice(db: Db, id: number, recipeId: number, priceAmd: number | null): Promise<AdminOrder | null> {
+  return db.transaction(async (tx) => {
+    const [order] = await tx.select().from(orders).where(eq(orders.id, id)).for('update');
+    if (!order) return null;
+    const updated = await tx
+      .update(orderRecipes)
+      .set({ priceAmd })
+      .where(and(eq(orderRecipes.orderId, id), eq(orderRecipes.id, recipeId)))
+      .returning({ id: orderRecipes.id });
+    if (updated.length === 0) return null;
+    await recountWithRecipes(tx, order);
     return getOrder(tx, id);
+  });
+}
+
+export type RecipeChangeResult = { ok: true; order: AdminOrder } | { ok: false; error: 'not_found' | 'empty' | 'too_many' };
+
+/**
+ * The owner writes a recipe in an order: a new one (`recipeId` null) or over one that is there.
+ * What the buyer may pick on the site does not bind the owner: he agreed it with the buyer.
+ * A recipe that changes keeps its price; a new one has none yet.
+ */
+export async function saveOrderRecipe(db: Db, id: number, recipeId: number | null, input: RecipeInput): Promise<RecipeChangeResult> {
+  return db.transaction(async (tx) => {
+    const [order] = await tx.select().from(orders).where(eq(orders.id, id)).for('update');
+    if (!order) return { ok: false, error: 'not_found' };
+    const values = {
+      recipeName: input.recipeName,
+      base: input.base,
+      modifiers: [...new Set(input.modifiers)],
+      spices: [...new Set(input.spices)],
+      weightGrams: input.weightGrams,
+    };
+    if (recipeId === null) {
+      if ((await recipesOf(tx, id)).length >= MAX_RECIPES_PER_ORDER) return { ok: false, error: 'too_many' };
+      await tx.insert(orderRecipes).values({ orderId: id, ...values });
+    } else {
+      const updated = await tx
+        .update(orderRecipes)
+        .set(values)
+        .where(and(eq(orderRecipes.orderId, id), eq(orderRecipes.id, recipeId)))
+        .returning({ id: orderRecipes.id });
+      if (updated.length === 0) return { ok: false, error: 'not_found' };
+    }
+    await tx.update(orders).set({ updatedAt: new Date() }).where(eq(orders.id, id));
+    return { ok: true, order: (await getOrder(tx, id))! };
+  });
+}
+
+/** Takes a recipe out of an order. `empty`: it was all the order had. */
+export async function removeOrderRecipe(db: Db, id: number, recipeId: number): Promise<RecipeChangeResult> {
+  return db.transaction(async (tx) => {
+    const [order] = await tx.select().from(orders).where(eq(orders.id, id)).for('update');
+    if (!order) return { ok: false, error: 'not_found' };
+    const recipes = await recipesOf(tx, id);
+    if (!recipes.some((recipe) => recipe.id === recipeId)) return { ok: false, error: 'not_found' };
+    if (recipes.length === 1) {
+      const [{ n }] = await tx.select({ n: count() }).from(orderItems).where(eq(orderItems.orderId, id));
+      if (n === 0) return { ok: false, error: 'empty' };
+    }
+    await tx.delete(orderRecipes).where(eq(orderRecipes.id, recipeId));
+    await recountWithRecipes(tx, order);
+    return { ok: true, order: (await getOrder(tx, id))! };
   });
 }
 
@@ -425,7 +504,7 @@ export async function listRecipeOrders(db: Db): Promise<AdminRecipeOrder[]> {
     .select({ order: orders, recipe: orderRecipes })
     .from(orderRecipes)
     .innerJoin(orders, eq(orders.id, orderRecipes.orderId))
-    .orderBy(desc(orders.id))
+    .orderBy(desc(orders.id), asc(orderRecipes.id))
     .limit(200);
   return rows.map(({ order, recipe }) => ({
     orderId: order.id,
@@ -434,14 +513,7 @@ export async function listRecipeOrders(db: Db): Promise<AdminRecipeOrder[]> {
     customerName: order.customerName,
     createdAt: order.createdAt.toISOString(),
     ownerNote: order.ownerNote,
-    recipe: {
-      recipeName: recipe.recipeName,
-      base: recipe.base,
-      modifiers: recipe.modifiers,
-      spices: recipe.spices,
-      weightGrams: recipe.weightGrams,
-      priceAmd: recipe.priceAmd,
-    },
+    recipe: toRecipe(recipe),
   }));
 }
 
@@ -470,11 +542,11 @@ export async function getToday(db: Db): Promise<Omit<TodayView, 'newCustomOrders
     .orderBy(asc(products.sortOrder), asc(orderItems.productId));
 
   const recipes = await db
-    .select({ orderId: orderRecipes.orderId, recipeName: orderRecipes.recipeName, weightGrams: orderRecipes.weightGrams })
+    .select({ id: orderRecipes.id, orderId: orderRecipes.orderId, recipeName: orderRecipes.recipeName, weightGrams: orderRecipes.weightGrams })
     .from(orderRecipes)
     .innerJoin(orders, eq(orders.id, orderRecipes.orderId))
     .where(inArray(orders.status, active))
-    .orderBy(asc(orderRecipes.orderId));
+    .orderBy(asc(orderRecipes.orderId), asc(orderRecipes.id));
 
   return {
     recipes,

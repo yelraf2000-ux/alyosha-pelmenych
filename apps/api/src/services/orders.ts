@@ -1,6 +1,7 @@
 import {
   calcDeliveryFee,
   isDeliveryExtra,
+  MAX_RECIPES_PER_ORDER,
   optionLines,
   type OrderView,
   type PromoProblem,
@@ -68,18 +69,24 @@ export async function placeOrder(db: Db, order: ValidOrder, roads: RoadDistance 
     const settings = await getSettings(tx);
 
     // Only what the shop offers right now; no bases at all is how the owner switches recipes off.
-    const recipe = order.recipe
-      ? { ...order.recipe, modifiers: [...new Set(order.recipe.modifiers)], spices: [...new Set(order.recipe.spices)] }
-      : null;
-    if (recipe) {
+    const recipes = [...(order.recipes ?? []), ...(order.recipe ? [order.recipe] : [])].map((recipe) => ({
+      ...recipe,
+      modifiers: [...new Set(recipe.modifiers)],
+      spices: [...new Set(recipe.spices)],
+    }));
+    if (recipes.length > MAX_RECIPES_PER_ORDER) return { ok: false, error: 'recipe_unavailable' };
+    if (recipes.length > 0) {
+      const offeredBases = optionLines(settings.customBases);
       const offeredModifiers = optionLines(settings.customModifiers);
       const offeredSpices = optionLines(settings.customSpices);
-      if (
-        !optionLines(settings.customBases).includes(recipe.base) ||
-        recipe.modifiers.some((option) => !offeredModifiers.includes(option)) ||
-        recipe.spices.some((option) => !offeredSpices.includes(option))
-      ) {
-        return { ok: false, error: 'recipe_unavailable' };
+      for (const recipe of recipes) {
+        if (
+          !offeredBases.includes(recipe.base) ||
+          recipe.modifiers.some((option) => !offeredModifiers.includes(option)) ||
+          recipe.spices.some((option) => !offeredSpices.includes(option))
+        ) {
+          return { ok: false, error: 'recipe_unavailable' };
+        }
       }
     }
 
@@ -194,7 +201,12 @@ export async function placeOrder(db: Db, order: ValidOrder, roads: RoadDistance 
         })),
       );
     }
-    if (recipe) await tx.insert(orderRecipes).values({ orderId: created!.id, ...recipe });
+    // One row at a time, so their ids keep the order the buyer put them in.
+    const savedRecipes: OrderView['recipes'] = [];
+    for (const recipe of recipes) {
+      const [row] = await tx.insert(orderRecipes).values({ orderId: created!.id, ...recipe }).returning({ id: orderRecipes.id });
+      savedRecipes.push({ ...recipe, id: row!.id, priceAmd: null });
+    }
 
     return {
       ok: true,
@@ -202,7 +214,7 @@ export async function placeOrder(db: Db, order: ValidOrder, roads: RoadDistance 
       order: {
         publicNumber: created!.publicNumber,
         items,
-        recipe: recipe ? { ...recipe, priceAmd: null } : null,
+        recipes: savedRecipes,
         itemsTotalAmd,
         discountAmd,
         promoCode: promo?.code ?? null,

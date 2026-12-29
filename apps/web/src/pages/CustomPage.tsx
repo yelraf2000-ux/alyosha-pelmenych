@@ -8,7 +8,7 @@ import {
   optionLines,
 } from '@alyosha/shared';
 import { useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Field } from '../components/Field';
 import { t } from '../i18n';
 import { useTitle } from '../lib/useTitle';
@@ -54,12 +54,16 @@ export default function CustomPage() {
   const navigate = useNavigate();
   const formRef = useRef<HTMLFormElement>(null);
 
-  // A recipe already in the cart is opened for changing.
-  const [base, setBase] = useState(cart.recipe?.base ?? '');
-  const [modifiers, setModifiers] = useState<string[]>(cart.recipe?.modifiers ?? []);
-  const [spices, setSpices] = useState<string[]>(cart.recipe?.spices ?? []);
-  const [recipeName, setRecipeName] = useState(cart.recipe?.recipeName ?? '');
-  const [grams, setGrams] = useState<number>(cart.recipe?.weightGrams ?? CUSTOM_MIN_GRAMS);
+  // «Изменить» in the cart opens one of its recipes (?edit=<its place>); without it the page starts a new one.
+  const [params] = useSearchParams();
+  const editParam = params.get('edit');
+  const editIndex = editParam !== null && /^\d+$/.test(editParam) && Number(editParam) < cart.recipes.length ? Number(editParam) : null;
+  const editing = editIndex === null ? null : cart.recipes[editIndex]!;
+  const [base, setBase] = useState(editing?.base ?? '');
+  const [modifiers, setModifiers] = useState<string[]>(editing?.modifiers ?? []);
+  const [spices, setSpices] = useState<string[]>(editing?.spices ?? []);
+  const [recipeName, setRecipeName] = useState(editing?.recipeName ?? '');
+  const [grams, setGrams] = useState<number>(editing?.weightGrams ?? CUSTOM_MIN_GRAMS);
   const [showErrors, setShowErrors] = useState(false);
 
   const bases = useMemo(() => optionLines(settings?.customBases ?? ''), [settings]);
@@ -76,6 +80,19 @@ export default function CustomPage() {
         <p>{t.custom.unavailable}</p>
         <Link to="/" className="btn btn--primary">
           {t.success.toHome}
+        </Link>
+      </div>
+    );
+  }
+
+  // The cart is full of recipes already: one of them can be changed, but not one more added.
+  if (editIndex === null && cart.recipesFull) {
+    return (
+      <div className="section container narrow state">
+        <h1>{t.custom.title}</h1>
+        <p>{t.custom.tooMany(cart.recipes.length)}</p>
+        <Link to="/cart" className="btn btn--primary">
+          {t.checkout.backToCart}
         </Link>
       </div>
     );
@@ -100,13 +117,16 @@ export default function CustomPage() {
       });
       return;
     }
-    cart.setRecipe({
-      recipeName: recipeName.trim(),
-      base,
-      modifiers: modifiers.filter((option) => offeredModifiers.includes(option)),
-      spices: spices.filter((option) => offeredSpices.includes(option)),
-      weightGrams: grams,
-    });
+    cart.saveRecipe(
+      {
+        recipeName: recipeName.trim(),
+        base,
+        modifiers: modifiers.filter((option) => offeredModifiers.includes(option)),
+        spices: spices.filter((option) => offeredSpices.includes(option)),
+        weightGrams: grams,
+      },
+      editIndex,
+    );
     // Into the cart like any goods: the buyer may want more from the catalog before checking out.
     navigate('/cart');
   }
@@ -258,7 +278,7 @@ export default function CustomPage() {
             </p>
           )}
           <button type="submit" className="btn btn--primary btn--block btn--lg">
-            {t.custom.toCart}
+            {editIndex === null ? t.custom.toCart : t.custom.saveInCart}
           </button>
           <p className="muted small">{t.custom.beforeCheckout}</p>
         </aside>

@@ -158,6 +158,7 @@ export async function submitOrder(input: OrderInput): Promise<SubmitOrderResult>
     order: {
       publicNumber: 'A-' + String(db.orderSeq).padStart(4, '0'),
       items,
+      recipes: [],
       itemsTotalAmd,
       discountAmd: 0,
       promoCode: null,

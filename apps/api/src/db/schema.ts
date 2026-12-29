@@ -194,14 +194,15 @@ export const settings = pgTable('settings', {
  */
 /**
  * «Свой рецепт» inside an order: пельмени to the buyer's own recipe, ordered through the cart with
- * an address and delivery like any goods. At most one per order. It has no price when the order
+ * an address and delivery like any goods. An order may carry several. It has no price when the order
  * comes in; once the owner names one it is part of the order's `itemsTotalAmd`.
  */
 export const orderRecipes = pgTable(
   'order_recipes',
   {
+    id: serial('id').primaryKey(),
     orderId: integer('order_id')
-      .primaryKey()
+      .notNull()
       .references(() => orders.id, { onDelete: 'cascade' }),
     recipeName: text('recipe_name').notNull(),
     base: text('base').notNull(),
@@ -210,7 +211,7 @@ export const orderRecipes = pgTable(
     weightGrams: integer('weight_grams').notNull(),
     priceAmd: integer('price_amd'),
   },
-  (t) => [check('order_recipes_price_non_negative', sql`${t.priceAmd} IS NULL OR ${t.priceAmd} >= 0`)],
+  (t) => [check('order_recipes_price_non_negative', sql`${t.priceAmd} IS NULL OR ${t.priceAmd} >= 0`), index('order_recipes_order_idx').on(t.orderId)],
 );
 
 export const customOrders = pgTable(

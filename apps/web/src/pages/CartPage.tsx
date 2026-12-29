@@ -110,34 +110,40 @@ export default function CartPage() {
               </div>
             </li>
           ))}
-          {cart.recipe && (
-            <li className="line line--recipe">
+          {cart.recipes.map((recipe, index) => (
+            // The place in the list is all that tells two recipes apart: they may even be the same.
+            <li key={index} className="line line--recipe">
               <div className="line__info">
-                <Link to="/custom" className="line__name">
-                  {t.custom.cartLine(cart.recipe.recipeName, formatKg(cart.recipe.weightGrams))}
+                <Link to={`/custom?edit=${index}`} className="line__name">
+                  {t.custom.cartLine(recipe.recipeName, formatKg(recipe.weightGrams))}
                 </Link>
-                <span className="muted">
-                  {[cart.recipe.base, ...cart.recipe.modifiers, ...cart.recipe.spices].join(', ')}
-                </span>
+                <span className="muted">{[recipe.base, ...recipe.modifiers, ...recipe.spices].join(', ')}</span>
                 <span className="muted small">{t.custom.priceLaterNote}</span>
               </div>
               <div className="line__controls">
-                <Link to="/custom" className="link-btn">
+                <Link to={`/custom?edit=${index}`} className="link-btn">
                   {t.custom.change}
                 </Link>
-                <button type="button" className="link-btn" onClick={() => cart.setRecipe(null)}>
+                <button type="button" className="link-btn" onClick={() => cart.removeRecipe(index)}>
                   {t.custom.remove}
                 </button>
               </div>
             </li>
-          )}
+          ))}
         </ul>
+        {cart.recipes.length > 0 && !cart.recipesFull && (
+          <p>
+            <Link to="/custom" className="link-btn">
+              {t.custom.oneMore}
+            </Link>
+          </p>
+        )}
 
         <aside className="summary">
           <dl className="totals">
             <div>
               <dt>{t.cart.subtotal}</dt>
-              <dd>{cart.recipe ? t.custom.plusRecipe(cart.subtotal, formatAmd(cart.subtotal)) : formatAmd(cart.subtotal)}</dd>
+              <dd>{cart.recipes.length > 0 ? t.custom.plusRecipe(cart.subtotal, formatAmd(cart.subtotal)) : formatAmd(cart.subtotal)}</dd>
             </div>
           </dl>
           {/* Below the threshold: how much is missing. At or above it: the good news, for as long as it holds. */}

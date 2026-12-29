@@ -280,6 +280,38 @@
   color: var(--text-muted);
 }
 
+/* An order's own recipes: one block each, with the form that changes it. */
+.adm-order-recipes {
+  display: grid;
+  gap: 14px;
+}
+
+.adm-order-recipes__item {
+  display: grid;
+  gap: 10px;
+  padding-bottom: 14px;
+  border-bottom: 1px dashed var(--line, rgba(0, 0, 0, 0.12));
+}
+
+.adm-recipe-form {
+  display: grid;
+  gap: 12px;
+}
+
+.adm-recipe-form__group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 18px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.adm-recipe-form__group legend {
+  width: 100%;
+  padding: 0;
+}
+
 .adm-recipe__comment {
   font-style: italic;
 }

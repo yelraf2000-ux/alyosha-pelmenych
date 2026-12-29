@@ -135,7 +135,7 @@ function StickyCart() {
           {t.cart.sticky} · {cart.count}
         </span>
         {/* Short here: the bar has one line. */}
-        <span>{cart.recipe ? (cart.subtotal === 0 ? t.custom.priceLater : t.custom.plusRecipe(cart.subtotal, formatAmd(cart.subtotal))) : formatAmd(cart.subtotal)}</span>
+        <span>{cart.recipes.length > 0 ? (cart.subtotal === 0 ? t.custom.priceLater : t.custom.plusRecipe(cart.subtotal, formatAmd(cart.subtotal))) : formatAmd(cart.subtotal)}</span>
       </Link>
     </div>
   );

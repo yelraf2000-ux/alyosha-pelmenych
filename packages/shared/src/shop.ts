@@ -217,7 +217,16 @@ export interface RecipeInput {
 
 /** A recipe inside an order. It has no price on the site: the owner names one (`priceAmd`) afterwards. */
 export interface OrderRecipe extends RecipeInput {
+  id: number;
   priceAmd: number | null;
+}
+
+/** How many recipes one order may carry. */
+export const MAX_RECIPES_PER_ORDER = 5;
+
+/** Some recipe in the order still waits for the owner to name its price. */
+export function hasUnpricedRecipe(recipes: readonly Pick<OrderRecipe, 'priceAmd'>[] | null | undefined): boolean {
+  return (recipes ?? []).some((recipe) => recipe.priceAmd === null);
 }
 
 /** «Свой рецепт «Острые», 2 кг»: the recipe as one line among an order's goods. */
@@ -241,7 +250,9 @@ export interface OrderInput {
   website: string;
   /** May be empty when the order is a recipe alone. */
   items: { productId: number; qty: number }[];
-  /** The buyer's own recipe, ordered with the goods or by itself. */
+  /** The buyer's own recipes, ordered with the goods or by themselves. */
+  recipes?: RecipeInput[] | null;
+  /** One recipe, as pages loaded before several were allowed still send it. */
   recipe?: RecipeInput | null;
   /** A promo code the buyer typed, if any. The server decides what it is worth. */
   promoCode?: string | null;
@@ -259,8 +270,8 @@ export interface OrderItemView {
 export interface OrderView {
   publicNumber: string;
   items: OrderItemView[];
-  /** The buyer's own recipe in this order; its price is not in the sums until the owner names it. */
-  recipe?: OrderRecipe | null;
+  /** The buyer's own recipes in this order; a price is not in the sums until the owner names it. */
+  recipes: OrderRecipe[];
   itemsTotalAmd: number;
   /** Taken off the goods by a promo code; 0 without one. */
   discountAmd: number;

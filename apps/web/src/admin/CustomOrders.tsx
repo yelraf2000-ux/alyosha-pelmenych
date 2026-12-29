@@ -228,7 +228,7 @@ export function CustomOrdersPage() {
       ) : (
         <ul className="adm-list">
           {recipeOrders.data.map((item) => (
-            <RecipeOrderCard key={item.orderId} item={item} />
+            <RecipeOrderCard key={item.recipe.id} item={item} />
           ))}
         </ul>
       )}

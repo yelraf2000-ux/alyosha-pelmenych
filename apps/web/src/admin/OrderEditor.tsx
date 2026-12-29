@@ -50,7 +50,7 @@ export function OrderEditor({
     telegram: validateTelegram(telegram),
     address: method === 'courier' && !address.trim() ? 'Укажите адрес доставки' : null,
     // An order with the buyer's own recipe may be the recipe alone.
-    lines: lines.length === 0 && !order.recipe ? 'В заказе должен остаться хотя бы один товар' : null,
+    lines: lines.length === 0 && order.recipes.length === 0 ? 'В заказе должен остаться хотя бы один товар' : null,
   };
   const hasErrors = Object.values(errors).some(Boolean);
 
@@ -179,9 +179,10 @@ export function OrderEditor({
             </button>
           </div>
         )}
-        {order.recipe && (
+        {order.recipes.length > 0 && (
           <p className="adm-muted">
-            Свой рецепт «{order.recipe.recipeName}» остаётся в заказе; его цена задаётся на странице заказа, в «Составе».
+            Свои рецепты ({order.recipes.map((recipe) => `«${recipe.recipeName}»`).join(', ')}) остаются в заказе. Изменить, убрать или добавить
+            рецепт и назвать цену можно на странице заказа, в блоке «Свои рецепты».
           </p>
         )}
         {showErrors && errors.lines && <p className="field__error">{errors.lines}</p>}
