@@ -199,7 +199,23 @@ export function adminChatIdsFromEnv(env: Record<string, string | undefined> = pr
   return [...new Set(names.flatMap((name) => parseChatIds(env[name])))];
 }
 
-function publicHttps(publicBaseUrl: string): URL | null {
+/**
+ * Tries to connect a bot a few times before giving up. Right after the machine boots the
+ * network may not be up yet, and one failed call would leave the bot off until the next restart.
+ */
+export async function connectWithRetry<T>(
+  connect: () => Promise<T | null>,
+  { attempts, delayMs, sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)) }: { attempts: number; delayMs: number; sleep?: (ms: number) => Promise<void> },
+): Promise<T | null> {
+  for (let attempt = 1; ; attempt += 1) {
+    const bot = await connect();
+    if (bot !== null || attempt >= attempts) return bot;
+    await sleep(delayMs);
+  }
+}
+
+/** The address when Telegram can call it: public and https. Otherwise no bot can be connected at all. */
+export function publicHttps(publicBaseUrl: string): URL | null {
   const url = new URL(publicBaseUrl);
   return url.protocol === 'https:' && !['localhost', '127.0.0.1', '[::1]'].includes(url.hostname) ? url : null;
 }

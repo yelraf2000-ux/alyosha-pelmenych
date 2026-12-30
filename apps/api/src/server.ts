@@ -9,7 +9,7 @@ import { applyStoredPassword } from './services/admin-password';
 import { fillBotUsers } from './services/buyer-bot';
 import { sweepDeliveries } from './services/delivery-flow';
 import { findRoadsFile, loadRoads } from './services/roads';
-import { adminChatIdsFromEnv, connectBot, connectCourierBot, devCourierBot, telegramApi } from './telegram';
+import { adminChatIdsFromEnv, connectBot, connectCourierBot, connectWithRetry, devCourierBot, publicHttps, telegramApi } from './telegram';
 
 const env = loadEnv();
 const production = env.NODE_ENV === 'production';
@@ -54,17 +54,25 @@ let botLog: BotLog = {
 // Every chat named in TELEGRAM_CHAT_ID (and in TELEGRAM_CHAT_ID2 and the like) is an admin chat.
 const adminChatIds = adminChatIdsFromEnv();
 const telegram = env.TELEGRAM_BOT_TOKEN ? telegramApi(env.TELEGRAM_BOT_TOKEN, () => botLog) : null;
-const buyerBot =
+// Telegram may not answer at the very start (the machine has just booted, the network is not up):
+// a few tries first, and if a bot is still off, the watch at the end of this file brings it back.
+const canRetry = publicHttps(env.PUBLIC_BASE_URL) !== null;
+const BOT_RETRY = { attempts: canRetry ? 6 : 1, delayMs: 5_000 };
+const connectBuyerBot =
   telegram && env.TELEGRAM_BOT_TOKEN
-    ? await connectBot(telegram, env.TELEGRAM_BOT_TOKEN, env.PUBLIC_BASE_URL, adminChatIds, () => botLog)
+    ? () => connectBot(telegram, env.TELEGRAM_BOT_TOKEN!, env.PUBLIC_BASE_URL, adminChatIds, () => botLog)
     : null;
+const buyerBot = connectBuyerBot ? await connectWithRetry(connectBuyerBot, BOT_RETRY) : null;
 
 // The delivery bot is a bot of its own: with the shop's token it would take over the shop's webhook.
 if (env.COURIER_BOT_TOKEN && env.COURIER_BOT_TOKEN === env.TELEGRAM_BOT_TOKEN) {
   throw new Error('COURIER_BOT_TOKEN must be a different bot from TELEGRAM_BOT_TOKEN. Create a second one in @BotFather.');
 }
-const courierBot = env.COURIER_BOT_TOKEN
-  ? await connectCourierBot(telegramApi(env.COURIER_BOT_TOKEN, () => botLog), env.COURIER_BOT_TOKEN, env.PUBLIC_BASE_URL, () => botLog)
+const connectDeliveryBot = env.COURIER_BOT_TOKEN
+  ? () => connectCourierBot(telegramApi(env.COURIER_BOT_TOKEN!, () => botLog), env.COURIER_BOT_TOKEN!, env.PUBLIC_BASE_URL, () => botLog)
+  : null;
+const courierBot = connectDeliveryBot
+  ? await connectWithRetry(connectDeliveryBot, BOT_RETRY)
   : production
     ? null
     : devCourierBot(env.PUBLIC_BASE_URL, () => botLog);
@@ -134,3 +142,25 @@ for (const signal of ['SIGINT', 'SIGTERM'] as const) {
 }
 
 await app.listen({ port: env.PORT, host: '0.0.0.0' });
+
+// A bot that has a token and still did not connect: Telegram was out of reach for longer than
+// the tries at the start. The shop works without it meanwhile. Once Telegram answers, the
+// server stops, and whatever keeps it running (Docker) starts it again, with its bots.
+const missing = [buyerBot === null ? connectBuyerBot : null, courierBot === null ? connectDeliveryBot : null].filter((connect) => connect !== null);
+if (canRetry && missing.length > 0) {
+  const BOT_WATCH_MS = 30_000;
+  const watch = setInterval(() => {
+    void (async () => {
+      for (const connect of missing) {
+        if ((await connect().catch(() => null)) === null) continue;
+        clearInterval(watch);
+        clearInterval(sweep);
+        app.log.warn('Telegram answers again: restarting to bring the bots back.');
+        await app.close().catch(() => undefined);
+        await pool.end().catch(() => undefined);
+        process.exit(1);
+      }
+    })();
+  }, BOT_WATCH_MS);
+  watch.unref();
+}
